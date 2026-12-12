@@ -43,10 +43,13 @@ function status(p){
 async function hydrate(root=document){
   for(const im of root.querySelectorAll('img[data-photo]:not([src])')){
     const id=im.dataset.photo;
-    if(photoCache[id]){im.src=photoCache[id];continue}
-    if(!fs)continue;
-    photoCache[id]=photoCache[id]||fs.collection('photos').doc(id).get().then(s=>s.exists?s.data().data:'').catch(()=>'');
-    Promise.resolve(photoCache[id]).then(v=>{photoCache[id]=v;if(v)document.querySelectorAll(`img[data-photo="${CSS.escape(id)}"]`).forEach(i=>{if(!i.src)i.src=v})});
+    const c=photoCache[id];
+    if(typeof c==='string'){if(c)im.src=c;continue}
+    if(c||!fs)continue; // chargement déjà en cours
+    photoCache[id]=fs.collection('photos').doc(id).get().then(s=>s.exists?s.data().data:'').catch(()=>'').then(v=>{
+      photoCache[id]=v;
+      if(v)document.querySelectorAll(`img[data-photo="${CSS.escape(id)}"]`).forEach(i=>{if(!i.getAttribute('src'))i.src=v});
+    });
   }
 }
 

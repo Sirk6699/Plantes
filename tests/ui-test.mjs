@@ -99,7 +99,7 @@ await step('Ajout : photo et reconnaissance Pl@ntNet', async () => {
   await page.locator('.cand').first().waitFor({timeout: 5000});
   await page.fill('#fRoom', 'Bureau');
   if (await page.inputValue('#fSpecies') !== 'Monstera deliciosa') throw new Error('espèce non remplie');
-  await shot(page, '03-ajout-reconnaissance', true);
+  await page.locator('.cand').first().scrollIntoViewIfNeeded(); await shot(page, '03-ajout-reconnaissance');
   await page.click('#aSave');
   await page.waitForFunction(() => document.querySelectorAll('.card').length === 4, null, {timeout: 4000});
   await page.waitForTimeout(600);
@@ -115,7 +115,7 @@ await step('Fiche plante : bouton Arrosée', async () => {
 await step('Fiche plante : entretien', async () => { await page.click('[data-tab=entretien]'); await page.waitForTimeout(300); await shot(page, '05-entretien'); });
 await step('Fiche plante : astuces', async () => {
   await page.click('[data-tab=astuces]'); await page.fill('#tipT', 'Tourner le pot chaque dimanche.'); await page.click('#tipF button');
-  await page.waitForTimeout(500); await shot(page, '06-astuces', true);
+  await page.waitForTimeout(500); await page.locator('#ovPlant h3').first().scrollIntoViewIfNeeded(); await shot(page, '06-astuces');
 });
 await step('Fiche plante : photos', async () => { await page.click('[data-tab=photos]'); await page.waitForTimeout(400); await shot(page, '07-photos'); });
 await step('Retour Android ferme la fiche', async () => {
@@ -128,12 +128,18 @@ await step('Photo du mois avec bilan', async () => {
   await page.waitForTimeout(600);
   await page.locator('#mChecks label', {hasText: 'jaunissent'}).click();
   await page.locator('#mChecks label', {hasText: 'Nouvelles feuilles'}).click();
-  await page.waitForTimeout(300); await shot(page, '08-photo-du-mois', true);
+  await page.waitForTimeout(300); await page.locator('#mAi').scrollIntoViewIfNeeded(); await shot(page, '08-photo-du-mois');
   await page.click('#mSave'); await page.waitForTimeout(800);
   const st = await page.evaluate(() => [...window.__store.logs.values()].filter(l => l.plantId === 'p' && l.analysis).length);
   if (st !== 1) throw new Error('bilan non enregistré');
 });
 await step('Accueil après les soins', async () => { await page.waitForTimeout(400); await shot(page, '09-accueil-apres'); });
+await step('Toutes les photos des cartes sont chargées', async () => {
+  await page.locator('.card').first().scrollIntoViewIfNeeded(); await page.waitForTimeout(500);
+  const bad = await page.evaluate(() => [...document.querySelectorAll('.card img')].filter(i => !i.complete || !i.naturalWidth).length);
+  if (bad) throw new Error(bad + ' photo(s) non affichée(s)');
+  await shot(page, '10-cartes');
+});
 await step('Planning envoyé aux rappels Android', async () => {
   const s = JSON.parse(await page.evaluate(() => window.__schedule || '[]'));
   if (s.length !== 4) throw new Error(s.length + ' plantes dans le planning');

@@ -6,11 +6,8 @@
 <title>Nos plantes</title>
 <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;
---bg:light-dark(#ffffff,#0f1a14);--ink:light-dark(#14231a,#e8f0ea);--mute:light-dark(#5b6b61,#9db1a4);
---leaf:light-dark(#1d5236,#163f2a);--leaf2:light-dark(#2f7a52,#3c9a69);--mist:light-dark(#eef5ef,#16251c);
---line:light-dark(#dbe6de,#24372b);--sun:#f4c430;--warn:light-dark(#b4441f,#f08a63);--card:light-dark(#fff,#132119)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light dark;--bg:#ffffff;--ink:#14231a;--mute:#5b6b61;--leaf:#1d5236;--leaf2:#2f7a52;--mist:#eef5ef;--line:#dbe6de;--warn:#b4441f;--card:#fff;--sun:#f4c430}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1a14;--ink:#e8f0ea;--mute:#9db1a4;--leaf:#163f2a;--leaf2:#3c9a69;--mist:#16251c;--line:#24372b;--warn:#f08a63;--card:#132119}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:"Young Serif",Georgia,serif;font-weight:400;line-height:1.1;margin:0}
@@ -105,6 +102,7 @@ textarea{min-height:80px;resize:vertical}
 .state.bon{background:#cfe9d7;color:#1d5236}.state.surv{background:#fbe8a6;color:#6a4c00}.state.mal{background:#f7cfc0;color:#7a2a10}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;display:none;z-index:40;max-width:90vw}
 .hidden{display:none!important}
+img[data-photo]:not([src]){visibility:hidden}
 .checks{display:grid;gap:8px}
 .checks label{display:flex;gap:10px;align-items:center;font-weight:500;font-size:16px;background:var(--mist);border-radius:12px;padding:10px 12px;min-height:44px}
 .checks input{width:22px;height:22px;accent-color:var(--leaf2)}
