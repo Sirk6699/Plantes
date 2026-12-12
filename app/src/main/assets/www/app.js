@@ -371,7 +371,7 @@ $('#q').addEventListener('input',render);$('#roomF').addEventListener('change',r
 /* ---------- démarrage ---------- */
 (async()=>{
   if(!cfg.firebase){
-    $('#todo').innerHTML='<div class="empty">Bienvenue ! Touchez la roue dentée en haut pour configurer l\'app : collez le code du foyer reçu d\'un autre membre, ou la configuration Firebase si vous êtes le premier.</div>';
+    $('#todo').innerHTML='<div class="empty">Bienvenue ! Touchez « Réglages » en bas de l\'écran pour configurer l\'app : collez le code du foyer reçu d\'un autre membre, ou la configuration Firebase si vous êtes le premier.</div>';
     $('#grid').innerHTML='';return;
   }
   try{
