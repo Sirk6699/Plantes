@@ -3,9 +3,11 @@ on:
   push:
     branches: [tests]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   interface:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,9 +21,10 @@ jobs:
           (cd app/src/main/assets/www && python3 -m http.server 8000 >/dev/null 2>&1 &)
           sleep 2
           cd /tmp/pw && node ui-test.mjs http://localhost:8000/index.html $GITHUB_WORKSPACE/captures-interface
-      - uses: actions/upload-artifact@v4
+      - name: Publier les captures sur la branche captures-interface
         if: always()
-        with: { name: captures-interface, path: captures-interface }
+        run: |
+          cd captures-interface && git init -q -b captures-interface && git add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm "Captures" && git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" captures-interface
   emulateur:
     runs-on: ubuntu-latest
     steps:
@@ -44,6 +47,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: ./tests/emulator.sh
-      - uses: actions/upload-artifact@v4
+      - name: Publier les captures sur la branche captures-emulateur
         if: always()
-        with: { name: captures-emulateur, path: captures-emulateur }
+        run: |
+          cd captures-emulateur && git init -q -b captures-emulateur && git add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm "Captures" && git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" captures-emulateur
