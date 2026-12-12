@@ -93,9 +93,8 @@ await step('Accueil : tâches du jour et plantes', async () => {
   await page.locator('.task').first().waitFor({timeout: 3000});
   await shot(page, '02-accueil'); await shot(page, '02b-accueil-complet', true);
 });
-await step('Ajout : photo et reconnaissance Pl@ntNet', async () => {
-  await page.click('#addBtn');
-  await page.setInputFiles('#aFile', {name: 'plante.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(imgs[3].split(',')[1], 'base64')});
+await step('Ajout en un geste : bouton photo et reconnaissance Pl@ntNet', async () => {
+  await page.setInputFiles('#quickFile', {name: 'plante.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(imgs[3].split(',')[1], 'base64')});
   await page.locator('.cand').first().waitFor({timeout: 5000});
   await page.fill('#fRoom', 'Bureau');
   if (await page.inputValue('#fSpecies') !== 'Monstera deliciosa') throw new Error('espèce non remplie');

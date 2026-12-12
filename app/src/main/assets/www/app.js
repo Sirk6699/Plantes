@@ -1,5 +1,12 @@
 {
 const LEAF='<div class="ph"><svg viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="M50 92c-2-22 2-42 18-60 12-13 24-18 28-26-18 2-40 6-54 22-16 20-10 42 8 64z"/><path fill="currentColor" opacity=".55" d="M47 92C38 72 20 60 4 62c4 14 20 26 43 30z"/></svg></div>';
+const IC={
+  drop:'<path d="M12 3s-6 6.5-6 11a6 6 0 0 0 12 0c0-4.5-6-11-6-11z"/>',
+  cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/>',
+  sprout:'<path d="M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 10c0-3 2.5-5 6-5 0 3.5-2.5 5-6 5z"/>',
+  pot:'<path d="M4 7h16v3H4zM5.5 10h13l-1.8 10H7.3z"/>'
+};
+const ic=k=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
 const DAY=864e5,TYPES={arrosage:'Arrosage',engrais:'Engrais',rempotage:'Rempotage',photo:'Photo du mois',note:'Note'};
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -62,24 +69,24 @@ function render(){
   $('#rooms').innerHTML=rooms.map(r=>`<option value="${esc(r)}">`).join('');
   const st=plants.map(p=>[p,status(p)]);
   const water=st.filter(([,s])=>s.waterIn<=0),photos=st.filter(([,s])=>s.photoDue),fert=st.filter(([,s])=>s.fertDue);
-  $('#stats').innerHTML=[[plants.length,plants.length>1?'plantes':'plante'],[water.length,'à arroser'],[photos.length,'photos du mois']].map(([n,l])=>`<div><b>${n}</b><span>${l}</span></div>`).join('');
+  $('#stats').innerHTML=[[plants.length,plants.length>1?'plantes':'plante',0],[water.length,'à arroser',water.length],[photos.length,'photos du mois',0]].map(([n,l,hot])=>`<div${hot?' class="hot"':''}><b>${n}</b><span>${l}</span></div>`).join('');
   const tasks=[];
-  water.forEach(([p,s])=>tasks.push({p,kind:'arrosage',late:s.waterIn<0,txt:s.sinceW===null?'Pas encore arrosée dans l\'app':s.waterIn<0?`Arrosage en retard de ${-s.waterIn} j`:'À arroser aujourd\'hui',btn:'Arrosée'}));
-  fert.forEach(([p])=>tasks.push({p,kind:'engrais',txt:`Engrais : dernier ${ago(p.lastFertilized)}`,btn:'Fait'}));
-  photos.forEach(([p,s])=>tasks.push({p,kind:'photo',txt:s.sinceP===null?'Première photo du mois':`Photo du mois : dernière ${ago(p.lastPhoto)}`,btn:'Photo'}));
-  $('#todo').innerHTML=!plants.length?'<div class="empty">Aucune plante pour l\'instant. Ajoutez-en une avec le bouton jaune, en la prenant en photo.</div>'
+  water.forEach(([p,s])=>tasks.push({p,kind:'arrosage',late:s.waterIn<0,txt:s.sinceW===null?'Pas encore arrosée dans l\'app':s.waterIn<0?`Arrosage en retard de ${-s.waterIn} j`:'À arroser aujourd\'hui',btn:'Arrosée',i:'drop',c:'w'}));
+  fert.forEach(([p])=>tasks.push({p,kind:'engrais',txt:`Engrais : dernier ${ago(p.lastFertilized)}`,btn:'Engrais',i:'sprout',c:'f'}));
+  photos.forEach(([p,s])=>tasks.push({p,kind:'photo',txt:s.sinceP===null?'Première photo du mois':`Photo du mois : dernière ${ago(p.lastPhoto)}`,btn:'Photo',i:'cam',c:'ph'}));
+  $('#todo').innerHTML=!plants.length?`<div class="empty cta"><label class="big" for="quickFile" aria-label="Ajouter une plante">${ic('cam')}</label><b>Ajoutez votre première plante</b><span>Prenez-la en photo : l'app reconnaît l'espèce toute seule.</span></div>`
     :!tasks.length?'<div class="empty">Rien à faire aujourd\'hui. Toutes les plantes sont à jour.</div>'
-    :tasks.map(t=>`<div class="task${t.late?' late':''}">${t.p.photoId?pimg(t.p.photoId):'<div style="width:52px;height:52px;border-radius:12px;background:var(--card)">'+LEAF+'</div>'}
+    :tasks.map(t=>`<div class="task${t.late?' late':''}">${t.p.photoId?pimg(t.p.photoId):'<div style="width:64px;height:64px;border-radius:16px;background:var(--mist)">'+LEAF+'</div>'}
       <div><b>${esc(t.p.name)}</b><div class="what">${esc(t.txt)}${t.p.room?' · '+esc(t.p.room):''}</div></div>
-      <button class="${t.kind==='photo'?'primary':'dark'}" data-task="${t.kind}" data-id="${esc(t.p.id)}">${t.btn}</button></div>`).join('');
+      <button class="ib ${t.c}" data-task="${t.kind}" data-id="${esc(t.p.id)}">${ic(t.i)}${t.btn}</button></div>`).join('');
   const q=$('#q').value.trim().toLowerCase(),room=rf.value;
   const list=st.filter(([p])=>(!room||p.room===room)&&(!q||(p.name+' '+(p.species||'')+' '+(p.room||'')).toLowerCase().includes(q))).sort((a,b)=>a[1].waterIn-b[1].waterIn);
   $('#grid').innerHTML=list.map(([p,s])=>{
     const pct=Math.max(0,Math.min(100,s.sinceW===null?0:(s.waterIn/s.w)*100));
-    return `<button class="card" data-open="${esc(p.id)}"><div class="pic">${pimg(p.photoId,p.name)}${s.photoDue?'<span class="badge">Photo du mois</span>':''}</div>
+    return `<button class="card" data-open="${esc(p.id)}"><div class="pic">${pimg(p.photoId,p.name)}${s.photoDue?'<span class="badge">Photo du mois</span>':''}<span class="chip${s.waterIn<=0?' due':''}">${ic('drop')}${s.sinceW===null||s.waterIn<=0?'À arroser':s.waterIn+' j'}</span></div>
     <div class="body"><h3>${esc(p.name)}</h3><div class="sp">${esc(p.species||'Espèce inconnue')}${p.room?' · <span style="font-style:normal">'+esc(p.room)+'</span>':''}</div>
     <div class="meter${s.waterIn<=0?' due':''}"><i style="width:${pct}%"></i></div>
-    <div class="mtxt">${s.sinceW===null?'Pas encore arrosée':s.waterIn<=0?'Arroser maintenant':'Arrosage dans '+s.waterIn+' j'} · tous les ${s.w} j</div></div></button>`}).join('')
+    <div class="mtxt">Tous les ${s.w} jours</div></div></button>`}).join('')
     ||(plants.length?'<div class="empty">Aucune plante ne correspond.</div>':'');
   hydrate();
   if(openId)renderPlant();
@@ -126,7 +133,8 @@ function renderPlant(){
     <div>${p.room?esc(p.room)+' · ':''}Arrosée ${ago(p.lastWatered)} · photo ${ago(p.lastPhoto)}</div>
     <div class="meter${s.waterIn<=0?' due':''}"><i style="width:${Math.max(0,Math.min(100,s.sinceW===null?0:s.waterIn/s.w*100))}%"></i></div>
     <div class="mtxt">${s.sinceW===null?'Pas encore arrosée':s.waterIn<=0?'À arroser maintenant':'Prochain arrosage dans '+s.waterIn+' j'}</div>
-    <div class="acts"><button class="dark" data-act="arrosage">Arrosée</button><button class="ghost" data-act="engrais">Engrais</button><button class="ghost" data-act="rempotage">Rempotée</button><button class="primary" data-act="photo">Photo du mois</button></div></div></div>
+    </div></div>
+    <div class="acts4"><button class="tile w" data-act="arrosage">${ic('drop')}Arrosée</button><button class="tile f" data-act="engrais">${ic('sprout')}Engrais</button><button class="tile r" data-act="rempotage">${ic('pot')}Rempotée</button><button class="tile ph" data-act="photo">${ic('cam')}Photo du mois</button></div>
     <div class="tabs" role="tablist">${tabsHtml}</div>${inner}`;
   hydrate($('#pBody'));
 }
@@ -205,8 +213,11 @@ function applyCandidate(r){
   document.querySelectorAll('.cand').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sci===sci));
 }
 $('#fName').addEventListener('input',e=>e.target.dataset.touched=1);
-$('#aFile').addEventListener('change',async e=>{
-  const f=e.target.files[0];if(!f)return;
+$('#aFile').addEventListener('change',e=>handleAddFile(e.target.files[0]));
+$('#quickFile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(!fs){openSettings();return}openAdd();handleAddFile(f)});
+document.addEventListener('click',e=>{if(e.target.closest('label[for=quickFile]')&&!fs){e.preventDefault();toast('Configurez d\'abord l\'app dans les réglages.');openSettings()}});
+async function handleAddFile(f){
+  if(!f)return;
   try{addData=await shrink(f)}catch{toast('Photo illisible, réessayez.');return}
   const pv=$('#aPrev');pv.src=addData;pv.classList.remove('hidden');$('#aPickTxt').textContent='Reprendre la photo';
   if(!cfg.key)return;
@@ -222,7 +233,7 @@ $('#aFile').addEventListener('change',async e=>{
     const m={cle:'La clé Pl@ntNet est refusée. Vérifiez-la dans les réglages.',quota:'Le quota Pl@ntNet du jour est atteint, réessayez demain.',natif:'La reconnaissance ne marche que dans l\'app Android.'}[err.message]||'La reconnaissance a échoué (connexion ?).';
     box.innerHTML=`<div class="ai">${m} Vous pouvez saisir l'espèce vous-même.</div>`;
   }
-});
+}
 $('#aForm').addEventListener('submit',async e=>{
   e.preventDefault();if(!fs)return toast('Configurez d\'abord l\'app dans les réglages.');
   const btn=$('#aSave');btn.disabled=true;btn.textContent='Enregistrement…';
@@ -351,7 +362,7 @@ function closeAll(){document.querySelectorAll('.ov.on').forEach(o=>o.classList.r
 window.onBack=()=>{if(document.querySelector('.ov.on')){closeAll();return true}return false};
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeAll));
 document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)closeAll()}));
-$('#addBtn').addEventListener('click',()=>{if(!fs)return openSettings();openAdd()});
+$('#homeBtn').addEventListener('click',()=>{closeAll();window.scrollTo({top:0,behavior:'smooth'})});
 $('#setBtn').addEventListener('click',openSettings);
 $('#grid').addEventListener('click',e=>{const c=e.target.closest('[data-open]');if(!c)return;openId=c.dataset.open;tab='suivi';show('#ovPlant');renderPlant()});
 $('#todo').addEventListener('click',e=>{const b=e.target.closest('[data-task]');if(b)quick(b.dataset.id,b.dataset.task)});
