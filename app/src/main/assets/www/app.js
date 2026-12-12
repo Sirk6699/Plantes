@@ -331,7 +331,7 @@ $('#pBody').addEventListener('submit',async e=>{
 /* ---------- réglages ---------- */
 function openSettings(){
   $('#sName').value=cfg.name||'';$('#sKey').value=cfg.key||'';$('#sCode').value='';
-  $('#sFb').value=cfg.firebase?JSON.stringify(cfg.firebase,null,1):'';
+  $('#sFb').value='';$('#sPid').value=cfg.firebase?.projectId||'';$('#sApi').value=cfg.firebase?.apiKey||'';
   $('#sVer').textContent=NATIVE?'Version '+(Android.version()||''):'';
   show('#ovSet');
 }
@@ -348,8 +348,15 @@ $('#sImport').addEventListener('click',()=>{
 $('#sForm').addEventListener('submit',e=>{
   e.preventDefault();
   const fbTxt=$('#sFb').value.trim();
-  const fb=fbTxt?parseFirebase(fbTxt):null;
-  if(fbTxt&&!fb)return toast('La configuration Firebase n\'a pas pu être lue. Collez tout le bloc firebaseConfig.');
+  const clean=v=>v.replace(/[\s"'`,;]/g,'');
+  const pid=clean($('#sPid').value).toLowerCase(),api=clean($('#sApi').value);
+  let fb=null;
+  if(fbTxt){fb=parseFirebase(fbTxt);if(!fb)return toast('Le bloc firebaseConfig n\'a pas pu être lu. Utilisez plutôt les deux champs.')}
+  else if(pid||api){
+    if(!pid||!api)return toast('Remplissez les deux champs Firebase : l\'identifiant du projet et la clé API Web.');
+    if(!/^AIza[\w-]{20,}$/.test(api))return toast('La clé API Web doit commencer par AIza. Vérifiez-la.');
+    fb={apiKey:api,projectId:pid,authDomain:pid+'.firebaseapp.com'};
+  }
   const changed=JSON.stringify(fb)!==JSON.stringify(cfg.firebase);
   cfg={firebase:fb,key:$('#sKey').value.trim(),name:$('#sName').value.trim()};save('cfg',cfg);
   closeAll();toast('Réglages enregistrés.');

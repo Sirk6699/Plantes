@@ -85,6 +85,14 @@ await step('Premier lancement : message de bienvenue', async () => { await page.
 await step('Réglages : code du foyer', async () => {
   await page.click('#setBtn'); await page.waitForTimeout(400); await shot(page, '01-reglages');
 });
+await step('Réglages : identifiant du projet et clé API Web', async () => {
+  await page.locator('#ovSet details').first().evaluate(d => d.open = true);
+  await page.fill('#sKey', 'cle-test'); await page.fill('#sPid', ' plantes-b93fb '); await page.fill('#sApi', 'AIzaSyTest_1234567890abcdefghij');
+  await page.locator('#sApi').scrollIntoViewIfNeeded(); await shot(page, '01b-reglages-firebase');
+  await Promise.all([page.waitForEvent('load'), page.click('#sForm button[type=submit]')]);
+  const c = await page.evaluate(() => JSON.parse(localStorage.getItem('cfg')));
+  if (c.firebase.projectId !== 'plantes-b93fb' || c.firebase.apiKey !== 'AIzaSyTest_1234567890abcdefghij') throw new Error('config mal enregistrée');
+});
 await page.context().close();
 
 // 1. App configurée avec trois plantes

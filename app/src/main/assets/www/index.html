@@ -264,7 +264,12 @@ footer{display:none}
       <details><summary style="min-height:44px;display:flex;align-items:center;font-weight:600">Configuration manuelle (premier téléphone)</summary>
         <div class="sbody" style="padding:8px 0 0">
           <label>Clé Pl@ntNet<input type="text" id="sKey" autocomplete="off" spellcheck="false"></label>
-          <label>Configuration Firebase (collez le bloc firebaseConfig)<textarea id="sFb" spellcheck="false" placeholder="const firebaseConfig = { apiKey: &quot;…&quot;, projectId: &quot;…&quot;, … };"></textarea></label>
+          <label>Identifiant du projet Firebase<input type="text" id="sPid" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="ex. plantes-b93fb"></label>
+          <div class="note">Firebase → Paramètres → Paramètres du projet → onglet Général → « ID du projet ».</div>
+          <label>Clé API Web Firebase<input type="text" id="sApi" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="commence par AIza…"></label>
+          <div class="note">Même page, juste en dessous : « Clé API Web ».</div>
+          <details><summary style="min-height:44px;display:flex;align-items:center">Ou coller le bloc firebaseConfig complet</summary>
+          <textarea id="sFb" spellcheck="false" placeholder="const firebaseConfig = { apiKey: &quot;…&quot;, projectId: &quot;…&quot;, … };"></textarea></details>
         </div>
       </details>
       <button class="dark" type="submit">Enregistrer</button>

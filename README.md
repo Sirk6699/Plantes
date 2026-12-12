@@ -39,12 +39,11 @@ Application Android d'entretien des plantes d'intérieur du foyer.
      }
    }
    ```
-4. Roue dentée → **Paramètres du projet** → **Vos applications** → icône Web `</>` → nom `Nos plantes` → Enregistrer.
-   Copiez le bloc `const firebaseConfig = { … };` affiché.
+4. Roue dentée → **Paramètres du projet** → onglet **Général** : notez l'**ID du projet** (ex. `plantes-b93fb`) et la **Clé API Web** (commence par `AIza`).
 
 ### 3. Dans l'app
 
-- **Premier téléphone** : roue dentée → Configuration manuelle → collez la clé Pl@ntNet et le bloc firebaseConfig → Enregistrer. Puis « Copier le code de ce téléphone » et envoyez ce code aux autres membres du foyer (SMS, messagerie).
+- **Premier téléphone** : roue dentée → Configuration manuelle → collez la clé Pl@ntNet, l'ID du projet et la clé API Web Firebase → Enregistrer. Puis « Copier le code de ce téléphone » et envoyez ce code aux autres membres du foyer (SMS, messagerie).
 - **Autres téléphones** : installez l'APK, roue dentée → collez le code du foyer → « Utiliser le code collé ».
 
 ## Notes
