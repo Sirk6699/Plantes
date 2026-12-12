@@ -1,0 +1,145 @@
+// Parcours complet de l'interface avec un faux Firebase et une fausse réponse Pl@ntNet.
+// Usage : node tests/ui-test.mjs <url de index.html> <dossier des captures>
+import {chromium} from 'playwright';
+import fs from 'node:fs';
+
+const [url, out] = process.argv.slice(2);
+fs.mkdirSync(out, {recursive: true});
+const mock = fs.readFileSync(new URL('./mock-firebase.js', import.meta.url), 'utf8');
+const errors = [];
+const DAY = 864e5, now = Date.now();
+
+const browser = await chromium.launch();
+const ctxOpts = {viewport: {width: 412, height: 860}, deviceScaleFactor: 2, locale: 'fr-FR', isMobile: true, hasTouch: true};
+
+// Images de plantes dessinées (le test n'a pas de vraies photos).
+const gen = await (await browser.newContext()).newPage();
+const imgs = await gen.evaluate(() => {
+  const draw = (bg, leaf, n, wide) => {
+    const c = document.createElement('canvas'); c.width = c.height = 600; const x = c.getContext('2d');
+    const g = x.createLinearGradient(0, 0, 0, 600); g.addColorStop(0, bg); g.addColorStop(1, '#e9e2d6'); x.fillStyle = g; x.fillRect(0, 0, 600, 600);
+    x.fillStyle = '#b4673e'; x.beginPath(); x.moveTo(200, 430); x.lineTo(400, 430); x.lineTo(375, 580); x.lineTo(225, 580); x.fill();
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + (i - (n - 1) / 2) * (wide ? .38 : .22);
+      x.save(); x.translate(300, 430); x.rotate(a + Math.PI / 2);
+      x.strokeStyle = '#2d5a2d'; x.lineWidth = 6; x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -200 - (i % 3) * 30); x.stroke();
+      x.fillStyle = leaf; x.beginPath(); x.ellipse(0, -250 - (i % 3) * 30, wide ? 70 : 28, wide ? 80 : 90, 0, 0, Math.PI * 2); x.fill();
+      x.restore();
+    }
+    return c.toDataURL('image/jpeg', .85);
+  };
+  return [draw('#dfe9dc', '#2f7a3a', 7, true), draw('#efe7d8', '#5b9a3c', 9, false), draw('#e3e6ee', '#3b6e5a', 6, true), draw('#e8efe4', '#4c8c3f', 8, true)];
+});
+await gen.context().close();
+
+const seed = {
+  plants: [
+    {id: 'm', data: {name: 'Le grand monstera', species: 'Monstera deliciosa', commonName: 'Faux philodendron', room: 'Salon', waterEvery: 7, fertEvery: 30, photoId: 'p1', lastWatered: now - 9 * DAY, lastPhoto: now - 10 * DAY, lastFertilized: now - 20 * DAY, myTips: [{text: 'Il adore la douche tiède une fois par mois.', byName: 'Sirk'}]}},
+    {id: 'p', data: {name: 'Pothos de la cuisine', species: 'Epipremnum aureum', room: 'Cuisine', waterEvery: 7, fertEvery: 30, photoId: 'p2', lastWatered: now - 2 * DAY, lastPhoto: now - 35 * DAY, myTips: []}},
+    {id: 'c', data: {name: 'Calathea', species: 'Goeppertia orbifolia', room: 'Chambre', waterEvery: 5, fertEvery: 30, photoId: 'p3', lastWatered: now - 4 * DAY, lastPhoto: now - 5 * DAY, myTips: []}},
+  ],
+  logs: [
+    {id: 'l1', data: {plantId: 'm', type: 'photo', at: now - 40 * DAY, byName: 'Sirk', photoId: 'p1', note: 'Première photo'}},
+    {id: 'l2', data: {plantId: 'm', type: 'engrais', at: now - 20 * DAY, byName: 'Sirk'}},
+    {id: 'l3', data: {plantId: 'm', type: 'photo', at: now - 10 * DAY, byName: 'Sirk', photoId: 'p1', analysis: {etat: 'À surveiller', niveau: 1, besoins: ['Pointes brunes : augmentez l\'humidité et utilisez une eau moins calcaire.'], symptomes: ['bruns']}}},
+    {id: 'l4', data: {plantId: 'm', type: 'arrosage', at: now - 9 * DAY, byName: 'Sirk'}},
+    {id: 'l5', data: {plantId: 'm', type: 'note', at: now - 3 * DAY, byName: 'Sirk', note: 'Nouvelle feuille qui se déroule.'}},
+    {id: 'l6', data: {plantId: 'p', type: 'photo', at: now - 35 * DAY, byName: 'Sirk', photoId: 'p2'}},
+  ],
+  photos: [{id: 'p1', data: {data: imgs[0]}}, {id: 'p2', data: {data: imgs[1]}}, {id: 'p3', data: {data: imgs[2]}}],
+};
+
+const plantnet = {results: [
+  {score: .91, species: {scientificNameWithoutAuthor: 'Monstera deliciosa', commonNames: ['Faux philodendron'], family: {scientificNameWithoutAuthor: 'Araceae'}}},
+  {score: .05, species: {scientificNameWithoutAuthor: 'Thaumatophyllum bipinnatifidum', commonNames: ['Philodendron selloum'], family: {scientificNameWithoutAuthor: 'Araceae'}}},
+  {score: .02, species: {scientificNameWithoutAuthor: 'Rhaphidophora tetrasperma', commonNames: ['Mini monstera'], family: {scientificNameWithoutAuthor: 'Araceae'}}},
+]};
+
+async function open(configured) {
+  const ctx = await browser.newContext(ctxOpts);
+  await ctx.route('**/lib/firebase-app-compat.js', r => r.fulfill({contentType: 'text/javascript', body: mock}));
+  await ctx.route(/firebase-(auth|firestore)-compat\.js/, r => r.fulfill({contentType: 'text/javascript', body: ''}));
+  await ctx.addInitScript(({seed, plantnet, configured}) => {
+    window.__SEED = seed;
+    if (configured) localStorage.setItem('cfg', JSON.stringify({firebase: {apiKey: 'test', projectId: 'test'}, key: 'test', name: 'Sirk'}));
+    window.Android = {
+      identify: (id) => setTimeout(() => window.__identifyDone(id, JSON.stringify({status: 200, body: JSON.stringify(plantnet)})), 800),
+      saveSchedule: (j) => { window.__schedule = j; },
+      version: () => 'test'
+    };
+  }, {seed, plantnet, configured});
+  const page = await ctx.newPage();
+  page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/fonts\.g/.test(m.text())) errors.push('console: ' + m.text()); });
+  await page.goto(url);
+  await page.waitForTimeout(1500);
+  return page;
+}
+const shot = (page, name, full = false) => page.screenshot({path: `${out}/${name}.png`, fullPage: full});
+const steps = [];
+const step = async (label, fn) => { try { await fn(); steps.push('OK   ' + label); } catch (e) { steps.push('ÉCHEC ' + label + ' : ' + e.message.split('\n')[0]); } };
+
+// 0. Premier lancement, sans configuration
+let page = await open(false);
+await step('Premier lancement : message de bienvenue', async () => { await page.getByText('Bienvenue').waitFor({timeout: 3000}); await shot(page, '00-premier-lancement'); });
+await step('Réglages : code du foyer', async () => {
+  await page.click('#setBtn'); await page.waitForTimeout(400); await shot(page, '01-reglages');
+});
+await page.context().close();
+
+// 1. App configurée avec trois plantes
+page = await open(true);
+await step('Accueil : tâches du jour et plantes', async () => {
+  await page.locator('.task').first().waitFor({timeout: 3000});
+  await shot(page, '02-accueil'); await shot(page, '02b-accueil-complet', true);
+});
+await step('Ajout : photo et reconnaissance Pl@ntNet', async () => {
+  await page.click('#addBtn');
+  await page.setInputFiles('#aFile', {name: 'plante.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(imgs[3].split(',')[1], 'base64')});
+  await page.locator('.cand').first().waitFor({timeout: 5000});
+  await page.fill('#fRoom', 'Bureau');
+  if (await page.inputValue('#fSpecies') !== 'Monstera deliciosa') throw new Error('espèce non remplie');
+  await shot(page, '03-ajout-reconnaissance', true);
+  await page.click('#aSave');
+  await page.waitForFunction(() => document.querySelectorAll('.card').length === 4, null, {timeout: 4000});
+  await page.waitForTimeout(600);
+});
+await step('Fiche plante : suivi', async () => {
+  await page.locator('.card', {hasText: 'Le grand monstera'}).click();
+  await page.waitForTimeout(500); await shot(page, '04-fiche-suivi');
+});
+await step('Fiche plante : bouton Arrosée', async () => {
+  await page.click('[data-act=arrosage]'); await page.waitForTimeout(600);
+  if (!(await page.locator('#pBody .mtxt').innerText()).includes('7 j')) throw new Error('compteur pas remis à zéro');
+});
+await step('Fiche plante : entretien', async () => { await page.click('[data-tab=entretien]'); await page.waitForTimeout(300); await shot(page, '05-entretien'); });
+await step('Fiche plante : astuces', async () => {
+  await page.click('[data-tab=astuces]'); await page.fill('#tipT', 'Tourner le pot chaque dimanche.'); await page.click('#tipF button');
+  await page.waitForTimeout(500); await shot(page, '06-astuces', true);
+});
+await step('Fiche plante : photos', async () => { await page.click('[data-tab=photos]'); await page.waitForTimeout(400); await shot(page, '07-photos'); });
+await step('Retour Android ferme la fiche', async () => {
+  const r = await page.evaluate(() => window.onBack());
+  if (!r || await page.locator('#ovPlant.on').count()) throw new Error('fiche toujours ouverte');
+});
+await step('Photo du mois avec bilan', async () => {
+  await page.locator('.task', {hasText: 'Pothos'}).locator('[data-task=photo]').click();
+  await page.setInputFiles('#mFile', {name: 'mois.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(imgs[1].split(',')[1], 'base64')});
+  await page.waitForTimeout(600);
+  await page.locator('#mChecks label', {hasText: 'jaunissent'}).click();
+  await page.locator('#mChecks label', {hasText: 'Nouvelles feuilles'}).click();
+  await page.waitForTimeout(300); await shot(page, '08-photo-du-mois', true);
+  await page.click('#mSave'); await page.waitForTimeout(800);
+  const st = await page.evaluate(() => [...window.__store.logs.values()].filter(l => l.plantId === 'p' && l.analysis).length);
+  if (st !== 1) throw new Error('bilan non enregistré');
+});
+await step('Accueil après les soins', async () => { await page.waitForTimeout(400); await shot(page, '09-accueil-apres'); });
+await step('Planning envoyé aux rappels Android', async () => {
+  const s = JSON.parse(await page.evaluate(() => window.__schedule || '[]'));
+  if (s.length !== 4) throw new Error(s.length + ' plantes dans le planning');
+});
+await browser.close();
+
+fs.writeFileSync(`${out}/resultats.txt`, steps.join('\n') + '\n\nErreurs JavaScript :\n' + (errors.join('\n') || 'aucune') + '\n');
+console.log(fs.readFileSync(`${out}/resultats.txt`, 'utf8'));
+process.exit(steps.some(s => s.startsWith('ÉCHEC')) || errors.length ? 1 : 0);
