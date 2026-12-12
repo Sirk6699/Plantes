@@ -1,0 +1,41 @@
+plugins { id 'com.android.application' }
+
+def runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+
+android {
+    namespace 'fr.foyer.plantes'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'fr.foyer.plantes'
+        minSdk 26
+        targetSdk 35
+        versionCode runNumber
+        versionName "1.0.${runNumber}"
+    }
+    signingConfigs {
+        // Clé de signature fixe du foyer : sans elle, chaque nouvelle version
+        // refuserait de s'installer par-dessus l'ancienne.
+        foyer {
+            storeFile file('plantes.keystore')
+            storePassword 'plantes-foyer'
+            keyAlias 'plantes'
+            keyPassword 'plantes-foyer'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.foyer
+        }
+        debug { signingConfig signingConfigs.foyer }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.work:work-runtime:2.9.1'
+}
