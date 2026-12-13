@@ -11,7 +11,7 @@ const DAY=864e5,TYPES={arrosage:'Arrosage',engrais:'Engrais',rempotage:'Rempotag
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NATIVE=typeof window.Android!=='undefined';
-let fs=null,plants=[],logs=[],loaded=false,openId=null,tab='suivi';
+let connErr='',fs=null,plants=[],logs=[],loaded=false,openId=null,tab='suivi';
 const photoCache={};
 
 /* ---------- réglages ---------- */
@@ -156,7 +156,7 @@ async function addLog(plantId,type,extra={}){
   if(Object.keys(patch).length)await fs.collection('plants').doc(plantId).update(patch);
 }
 async function quick(plantId,type){
-  if(!fs)return toast('Configurez d\'abord l\'app dans les réglages.');
+  if(!fs)return notReady();
   if(type==='photo')return openMonth(plantId);
   try{await addLog(plantId,type);const p=plants.find(x=>x.id===plantId);toast(`${TYPES[type]} noté pour ${p?p.name:'la plante'}.`)}
   catch(e){toast('Échec de l\'enregistrement, réessayez.')}
@@ -214,8 +214,9 @@ function applyCandidate(r){
 }
 $('#fName').addEventListener('input',e=>e.target.dataset.touched=1);
 $('#aFile').addEventListener('change',e=>handleAddFile(e.target.files[0]));
-$('#quickFile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(!fs){openSettings();return}openAdd();handleAddFile(f)});
-document.addEventListener('click',e=>{if(e.target.closest('label[for=quickFile]')&&!fs){e.preventDefault();toast('Configurez d\'abord l\'app dans les réglages.');openSettings()}});
+$('#quickFile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(!fs){notReady();return}openAdd();handleAddFile(f)});
+function notReady(){if(!cfg.firebase){toast('Configurez d\'abord l\'app dans les réglages.');openSettings()}else{toast(connErr||'Connexion au foyer en cours, patientez un instant.',6000);window.scrollTo({top:0,behavior:'smooth'})}}
+document.addEventListener('click',e=>{if(e.target.closest('label[for=quickFile]')&&!fs){e.preventDefault();notReady()}});
 async function handleAddFile(f){
   if(!f)return;
   try{addData=await shrink(f)}catch{toast('Photo illisible, réessayez.');return}
@@ -381,13 +382,23 @@ $('#q').addEventListener('input',render);$('#roomF').addEventListener('change',r
     $('#todo').innerHTML='<div class="empty">Bienvenue ! Touchez « Réglages » en bas de l\'écran pour configurer l\'app : collez le code du foyer reçu d\'un autre membre, ou la configuration Firebase si vous êtes le premier.</div>';
     $('#grid').innerHTML='';return;
   }
+  $('#todo').innerHTML='<div class="empty"><span class="spin"></span>Connexion au foyer…</div>';
   try{
-    const app=firebase.initializeApp(cfg.firebase);
-    await firebase.auth().signInAnonymously();
+    if(!firebase.apps.length)firebase.initializeApp(cfg.firebase);
+    await Promise.race([firebase.auth().signInAnonymously(),new Promise((_,ko)=>setTimeout(()=>ko({code:'delai'}),20000))]);
     fs=firebase.firestore();
     try{await fs.enablePersistence({synchronizeTabs:false})}catch{}
+    connErr='';
   }catch(err){
-    $('#todo').innerHTML=`<div class="empty">Connexion au foyer impossible (${esc(err.code||err.message)}). Vérifiez la configuration Firebase et que la connexion anonyme est activée.</div>`;return;
+    const c=String(err.code||err.message||'');
+    connErr=/configuration-not-found|admin-restricted|operation-not-allowed/.test(c)?'La connexion « Anonyme » n\'est pas activée dans Firebase. Allez dans Authentication → Méthode de connexion → Anonyme → Activer, puis touchez Réessayer.'
+      :/api-key|invalid-api/.test(c)?'La clé API Web Firebase est refusée. Vérifiez-la dans les Réglages (elle commence par AIza).'
+      :/network|delai/.test(c)?'Impossible de joindre Firebase. Vérifiez la connexion Internet, puis touchez Réessayer.'
+      :/project|not-found/.test(c)?'Projet Firebase introuvable. Vérifiez l\'identifiant du projet dans les Réglages.'
+      :'Connexion à Firebase impossible.';
+    $('#todo').innerHTML=`<div class="empty cta"><b>${esc(connErr)}</b><span class="note">Code technique : ${esc(c)}</span><button class="dark" id="retry">Réessayer</button></div>`;
+    $('#retry').addEventListener('click',()=>location.reload());
+    return;
   }
   const timer=setTimeout(()=>{if(!loaded)$('#todo').innerHTML='<div class="empty">Les données mettent du temps à arriver. Vérifiez la connexion Internet.</div>'},10000);
   let gotP=false,gotL=false;

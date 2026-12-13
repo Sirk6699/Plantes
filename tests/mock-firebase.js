@@ -48,8 +48,9 @@
     enablePersistence: () => Promise.resolve()
   };
   window.firebase = {
-    initializeApp: () => ({}),
-    auth: () => ({signInAnonymously: () => Promise.resolve({user: {uid: 'test'}})}),
+    apps: [],
+    initializeApp(c) { this.apps.push(c); return {}; },
+    auth: () => ({signInAnonymously: () => window.__AUTH_FAIL ? Promise.reject({code: window.__AUTH_FAIL}) : Promise.resolve({user: {uid: 'test'}})}),
     firestore: () => fs
   };
   window.__store = store;

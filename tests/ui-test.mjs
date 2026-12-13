@@ -55,19 +55,19 @@ const plantnet = {results: [
   {score: .02, species: {scientificNameWithoutAuthor: 'Rhaphidophora tetrasperma', commonNames: ['Mini monstera'], family: {scientificNameWithoutAuthor: 'Araceae'}}},
 ]};
 
-async function open(configured) {
+async function open(configured, authFail) {
   const ctx = await browser.newContext(ctxOpts);
   await ctx.route('**/lib/firebase-app-compat.js', r => r.fulfill({contentType: 'text/javascript', body: mock}));
   await ctx.route(/firebase-(auth|firestore)-compat\.js/, r => r.fulfill({contentType: 'text/javascript', body: ''}));
-  await ctx.addInitScript(({seed, plantnet, configured}) => {
-    window.__SEED = seed;
+  await ctx.addInitScript(({seed, plantnet, configured, authFail}) => {
+    window.__SEED = seed; window.__AUTH_FAIL = authFail;
     if (configured) localStorage.setItem('cfg', JSON.stringify({firebase: {apiKey: 'test', projectId: 'test'}, key: 'test', name: 'Sirk'}));
     window.Android = {
       identify: (id) => setTimeout(() => window.__identifyDone(id, JSON.stringify({status: 200, body: JSON.stringify(plantnet)})), 800),
       saveSchedule: (j) => { window.__schedule = j; },
       version: () => 'test'
     };
-  }, {seed, plantnet, configured});
+  }, {seed, plantnet, configured, authFail});
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error' && !/fonts\.g/.test(m.text())) errors.push('console: ' + m.text()); });
@@ -94,6 +94,17 @@ await step('Réglages : identifiant du projet et clé API Web', async () => {
   if (c.firebase.projectId !== 'plantes-b93fb' || c.firebase.apiKey !== 'AIzaSyTest_1234567890abcdefghij') throw new Error('config mal enregistrée');
 });
 await page.context().close();
+
+// 0b. Configurée mais connexion anonyme non activée dans Firebase
+page = await open(true, 'auth/configuration-not-found');
+await step('Erreur claire si la connexion Anonyme est désactivée', async () => {
+  await page.getByText('Anonyme').first().waitFor({timeout: 3000});
+  await page.click('#fab'); await page.waitForTimeout(400);
+  if (await page.locator('#ovSet.on').count()) throw new Error('le bouton Ajouter rouvre les réglages');
+  await shot(page, '01c-erreur-anonyme');
+});
+await page.context().close();
+errors.length = 0;
 
 // 1. App configurée avec trois plantes
 page = await open(true);
