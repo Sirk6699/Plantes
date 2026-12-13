@@ -349,6 +349,27 @@ public class MainActivity extends Activity {
             p.edit().putString("schedule", json).apply();
         }
 
+        /** Couleur des barres système, selon le thème choisi dans Personnalisation. */
+        @JavascriptInterface
+        public void setBarColor(final String hex) {
+            runOnUiThread(() -> {
+                try {
+                    int c = android.graphics.Color.parseColor(hex);
+                    getWindow().setStatusBarColor(c);
+                    getWindow().setNavigationBarColor(c);
+                    getWindow().getDecorView().setBackgroundColor(c);
+                } catch (Exception ignored) {}
+            });
+        }
+
+        /** Taille du texte choisie dans Personnalisation (100 = normale). */
+        @JavascriptInterface
+        public void setTextZoom(final int percent) {
+            runOnUiThread(() -> {
+                try { web.getSettings().setTextZoom(Math.max(80, Math.min(160, percent))); } catch (Exception ignored) {}
+            });
+        }
+
         @JavascriptInterface
         public String version() {
             try {

@@ -220,6 +220,79 @@ footer{display:none}
 .empty{background:var(--card);border:1px solid var(--line);border-radius:22px}
 .toolbar>div{width:100%}.toolbar input{flex:1 1 200px}
 @media(prefers-color-scheme:dark){.ib.w,.tile.w{background:#1d3a4a;color:#cfe8f5}.ib.f,.tile.f{background:#3a3218;color:#f2e2b0}.tile.r{background:#3d2a1e;color:#f3d6c2}.chip{background:rgb(15 26 20/.9);color:#cfe8f5}}
+
+/* --- v9 : réservoir, surnom, photo principale, personnalisation, accueil réorganisable --- */
+.tank{width:28px;height:35px;flex:none;color:#14506e;overflow:visible}
+.tank .lvl{transition:transform 1.4s cubic-bezier(.25,1.3,.5,1)}
+.tank .wv{animation:wv 2.6s linear infinite}
+@keyframes wv{to{transform:translateX(-8px)}}
+.chip .tank{width:18px;height:23px}
+.chip.due .tank{color:#fff}
+.tankrow{display:flex;gap:10px;align-items:center;margin-top:6px}
+.tankrow .tank{width:30px;height:38px}
+.tankrow .mtxt{line-height:1.25}
+.hero .tankrow .tank{width:52px;height:65px}
+.hero .tankrow b{font-size:17px;display:block}
+.tank.low{color:#b4441f}
+@media(prefers-color-scheme:dark){.tank{color:#9fd3f0}.tank.low{color:#f08a63}}
+.nick{display:block;font-size:13px;color:var(--mute);font-weight:600;margin-top:-2px}
+.shead .nickof{display:block;font-family:Figtree,system-ui,sans-serif;font-size:14px;color:var(--mute);margin-top:4px}
+.hero .pic{position:relative}
+.hero .chg{position:absolute;right:8px;bottom:8px;min-height:38px;padding:0 12px;font-size:13px;display:inline-flex;gap:6px;align-items:center;background:rgb(255 255 255/.92);color:#14231a;box-shadow:0 2px 8px rgb(0 0 0/.18)}
+.hero .chg .ic{width:18px;height:18px}
+.hero .pin{position:absolute;left:8px;top:8px;background:var(--sun);color:#1b2a1f;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.mgrid button{padding:0;border-radius:16px;overflow:hidden;position:relative;aspect-ratio:1;background:var(--mist);border:4px solid transparent;min-height:0}
+.mgrid button img{width:100%;height:100%;object-fit:cover;display:block}
+.mgrid button[aria-pressed=true]{border-color:var(--sun)}
+.mgrid button[aria-pressed=true]::after{content:"★";position:absolute;right:6px;top:4px;width:28px;height:28px;border-radius:50%;background:var(--sun);color:#1b2a1f;display:grid;place-items:center;font-size:16px}
+.nickf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.box.perso{background:var(--card)}
+.sw{display:flex;flex-wrap:wrap;gap:10px}
+.sw button{display:grid;justify-items:center;gap:4px;background:none;padding:0;min-height:0;font-size:12.5px;font-weight:600;color:var(--ink);width:68px}
+.sw .dot{width:52px;height:52px;border-radius:50%;border:3px solid var(--line);display:block;box-shadow:inset 0 0 0 3px var(--card)}
+.sw button[aria-pressed=true] .dot{border-color:var(--ink)}
+.sw.acc .dot{width:40px;height:40px}
+.seg{display:flex;background:var(--mist);border-radius:999px;padding:4px;gap:4px}
+.seg button{flex:1;min-height:40px;padding:0 6px;background:none;color:var(--ink);font-size:14px}
+.seg button[aria-pressed=true]{background:var(--leaf);color:#fff}
+.tog{display:flex!important;justify-content:space-between;align-items:center;gap:12px;font-weight:500!important;font-size:15px!important;min-height:44px}
+.tog input{appearance:none;-webkit-appearance:none;width:52px;height:30px;border-radius:999px;background:var(--line);position:relative;flex:none;cursor:pointer;transition:background .2s}
+.tog input::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.3);transition:left .2s}
+.tog input:checked{background:var(--leaf2)}.tog input:checked::after{left:25px}
+.plab{font-weight:700;font-size:14px;margin-bottom:-4px}
+/* affichage des plantes */
+body.lay-grand .grid{grid-template-columns:minmax(0,1fr)}
+body.lay-grand .card .pic{aspect-ratio:4/3}
+body.lay-liste .grid{grid-template-columns:minmax(0,1fr);gap:10px}
+body.lay-liste .card{flex-direction:row;align-items:stretch}
+body.lay-liste .card .pic{width:108px;flex:none;aspect-ratio:auto;min-height:108px}
+body.lay-liste .card .badge{display:none}
+body.lay-liste .card .body{flex:1;align-content:center}
+body.no-origin .ostripe,body.no-origin .opays,body.no-origin .flag{display:none!important}
+body.no-origin .card.orig .body{background:none}
+body.no-origin .task.orig{border-left:1px solid var(--line);background:var(--card)}
+body.no-origin .sheet.orig .shead{background:var(--bg);border-image:none;border-bottom:1px solid var(--line)}
+body.no-origin .sheet.orig .hero .pic{box-shadow:none}
+body.no-anim *,body.no-anim *::after{transition:none!important;animation:none!important}
+@media(prefers-reduced-motion:reduce){.tank .wv{animation:none}}
+/* réorganisation par appui long */
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+img{-webkit-user-drag:none;user-drag:none}
+input,textarea,.dcard p,.story p,.news{-webkit-user-select:text;user-select:text}
+.rbar{display:none}
+main.reorder>section{background:var(--card);border:2px dashed var(--leaf2);border-radius:20px;margin:12px 0;padding:0;cursor:grab;touch-action:none}
+main.reorder>section>*:not(.rbar){display:none!important}
+main.reorder .rbar{display:flex;align-items:center;gap:12px;padding:14px 14px;font-weight:700;font-size:18px}
+.rbar .grip{width:30px;height:30px;color:var(--leaf2)}
+.rbar b{flex:1;font-family:"Young Serif",Georgia,serif;font-weight:400;font-size:21px}
+.rbar button{width:46px;padding:0;background:var(--mist);color:var(--ink)}
+.dragging{position:relative;z-index:30;box-shadow:0 18px 40px rgb(0 0 0/.28)!important;opacity:.96;transition:none!important;cursor:grabbing}
+main.reorder>section.dragging{border-style:solid;background:var(--mist)}
+.card.dragging{transform-origin:center}
+.rebar{position:fixed;left:12px;right:12px;bottom:calc(100px + env(safe-area-inset-bottom));z-index:16;background:var(--ink);color:var(--bg);border-radius:20px;padding:10px 10px 10px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 10px 30px rgb(0 0 0/.3)}
+.rebar span{flex:1;font-size:14px}
+.sortw{display:flex;gap:8px;flex-wrap:wrap;width:100%}
 </style>
 </head>
 <body>
@@ -234,26 +307,31 @@ footer{display:none}
   </div>
 </header>
 
-<main class="wrap">
-  <section id="dayS" class="hidden">
+<main class="wrap" id="home">
+  <section id="dayS" class="hidden" data-sec="day">
+    <div class="rbar"><svg class="ic grip" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3.4"/></svg><b>La découverte du jour</b><button type="button" data-mv="-1" aria-label="Monter">↑</button><button type="button" data-mv="1" aria-label="Descendre">↓</button></div>
     <h2>La découverte du jour</h2>
     <div id="dayCard"></div>
   </section>
-  <section>
+  <section id="todoS" data-sec="todo">
+    <div class="rbar"><svg class="ic grip" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3.4"/></svg><b>À faire aujourd'hui</b><button type="button" data-mv="-1" aria-label="Monter">↑</button><button type="button" data-mv="1" aria-label="Descendre">↓</button></div>
     <h2>À faire aujourd'hui</h2>
     <div class="todo" id="todo"><div class="empty"><span class="spin"></span>Chargement…</div></div>
   </section>
-  <section>
+  <section id="plantsS" data-sec="plants">
+    <div class="rbar"><svg class="ic grip" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3.4"/></svg><b>Toutes les plantes</b><button type="button" data-mv="-1" aria-label="Monter">↑</button><button type="button" data-mv="1" aria-label="Descendre">↓</button></div>
     <div class="toolbar">
       <h2 style="margin:0">Toutes les plantes</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <div class="sortw">
         <input type="text" id="q" placeholder="Rechercher…" aria-label="Rechercher une plante">
         <select id="roomF" aria-label="Filtrer par pièce"><option value="">Toutes les pièces</option></select>
+        <select id="sortF" aria-label="Ordre des plantes"><option value="eau">À arroser d'abord</option><option value="perso">Mon ordre</option><option value="nom">Par nom</option></select>
       </div>
     </div>
     <div class="grid" id="grid"></div>
   </section>
 </main>
+<div class="rebar hidden" id="reBar" role="status"><span>Faites glisser les blocs pour choisir leur ordre.</span><button class="primary" type="button" id="reDone">Terminé</button></div>
 <footer><div class="wrap" id="foot">Les données se synchronisent automatiquement entre tous les téléphones du foyer.</div></footer>
 
 <div class="ov" id="ovPlant" role="dialog" aria-modal="true" aria-labelledby="pName">
@@ -279,9 +357,10 @@ footer{display:none}
       <div id="aAi"></div>
       <form id="aForm" class="sbody" style="padding:0">
         <div class="row2">
-          <label>Nom donné à la plante<input type="text" id="fName" required placeholder="ex. Le grand monstera"></label>
-          <label>Espèce<input type="text" id="fSpecies" placeholder="ex. Monstera deliciosa"></label>
+          <label>Nom de la plante<input type="text" id="fName" required placeholder="ex. Le grand monstera"></label>
+          <label>Surnom (facultatif)<input type="text" id="fNick" maxlength="40" placeholder="ex. Gaston"></label>
         </div>
+        <label>Espèce<input type="text" id="fSpecies" placeholder="ex. Monstera deliciosa"></label>
         <div class="row2">
           <label>Pièce<input type="text" id="fRoom" list="rooms" placeholder="ex. Salon"></label>
           <label>Arroser tous les (jours)<input type="number" id="fWater" min="1" max="90" value="7"></label>
@@ -343,11 +422,43 @@ footer{display:none}
     </div>
   </div>
 </div>
+<div class="ov" id="ovNews" role="dialog" aria-modal="true" aria-labelledby="nTitle">
+  <div class="sheet">
+    <div class="shead"><h2 id="nTitle">Actualités du monde végétal</h2><button class="x" data-close aria-label="Fermer">×</button></div>
+    <div class="sbody"><div class="dlist" id="nList"></div></div>
+  </div>
+</div>
+<div class="ov" id="ovMain" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
+  <div class="sheet">
+    <div class="shead"><h2 id="pmTitle">Photo principale</h2><button class="x" data-close aria-label="Fermer">×</button></div>
+    <div class="sbody">
+      <div class="note">Touchez la photo à afficher partout pour cette plante. Elle reste la photo principale même quand vous en prenez de nouvelles.</div>
+      <div class="mgrid" id="pmGrid"></div>
+      <label class="pick small" for="pmFile"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg>Prendre une nouvelle photo principale<input type="file" id="pmFile" accept="image/*" capture="environment" class="hidden"></label>
+      <button class="ghost" type="button" id="pmAuto">Automatique : la dernière photo du mois</button>
+    </div>
+  </div>
+</div>
 <div class="ov" id="ovSet" role="dialog" aria-modal="true" aria-labelledby="sTitle">
   <div class="sheet">
     <div class="shead"><h2 id="sTitle">Réglages</h2><button class="x" data-close aria-label="Fermer">×</button></div>
     <form class="sbody" id="sForm">
       <label>Votre prénom (affiché dans l'historique)<input type="text" id="sName" placeholder="ex. Sirk"></label>
+      <section class="box perso" id="sPerso">
+        <h3>Personnalisation de l'affichage</h3>
+        <div class="note">Réglages propres à ce téléphone, appliqués tout de suite.</div>
+        <div class="plab">Thème</div><div class="sw" id="uTheme" role="group" aria-label="Thème"></div>
+        <div class="plab">Couleur des boutons</div><div class="sw acc" id="uAccent" role="group" aria-label="Couleur des boutons"></div>
+        <div class="plab">Mode</div><div class="seg" id="uMode" role="group" aria-label="Mode clair ou sombre"></div>
+        <div class="plab">Taille du texte</div><div class="seg" id="uSize" role="group" aria-label="Taille du texte"></div>
+        <div class="plab">Affichage des plantes</div><div class="seg" id="uLay" role="group" aria-label="Affichage des plantes"></div>
+        <label class="tog">Couleurs du pays d'origine<input type="checkbox" id="uOrigin"></label>
+        <label class="tog">Découverte du jour sur l'accueil<input type="checkbox" id="uDay"></label>
+        <label class="tog">Animations (réservoir, vagues)<input type="checkbox" id="uAnim"></label>
+        <button class="ghost" type="button" id="uHome">Réorganiser l'accueil</button>
+        <div class="note">Astuce : un appui long sur un titre de l'accueil permet aussi de déplacer les blocs, et un appui long sur une plante de changer sa place.</div>
+        <button class="ghost" type="button" id="uReset">Revenir à l'affichage d'origine</button>
+      </section>
       <section class="box invite hidden" id="sInvite">
         <h3>Inviter un membre du foyer</h3>
         <div class="note">Sur l'autre téléphone, ouvrez Réglages puis touchez « Scanner le QR code ». Ou envoyez-lui le code par message.</div>

@@ -65,6 +65,7 @@ const days=ms=>ms?Math.floor((startOfDay(Date.now())-startOfDay(ms))/DAY):null;
 const fmt=ms=>new Date(ms).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:new Date(ms).getFullYear()!==new Date().getFullYear()?'numeric':undefined});
 const ago=ms=>{const d=days(ms);return d===null?'jamais':d===0?"aujourd'hui":d===1?'hier':'il y a '+d+' jours'};
 const winter=()=>{const m=new Date().getMonth();return m>=10||m<=1};
+const dname=p=>(p&&(p.nickname||p.name))||'la plante';
 const pimg=(id,alt='')=>id?`<img data-photo="${esc(id)}" alt="${esc(alt)}">`:LEAF;
 
 function status(p){
@@ -91,9 +92,31 @@ async function hydrate(root=document){
   }
 }
 
+/* ---------- réservoir d'eau : plein juste après l'arrosage, il baisse jusqu'au prochain ---------- */
+function waterLevel(p){
+  if(!p.lastWatered)return 0;
+  const due=startOfDay(p.lastWatered)+(+p.waterEvery||7)*DAY;
+  return Math.max(0,Math.min(1,(due-Date.now())/Math.max(DAY,due-p.lastWatered)));
+}
+let tankN=0;const lvlShown={};
+function tank(p,key){
+  const lv=waterLevel(p),k=key+p.id,from=lvlShown[k]??lv;lvlShown[k]=lv;
+  const id='tk'+(++tankN),col=lv<=0?'#d2462a':lv<.3?'#e8902a':'#2a8fd6';
+  return `<svg class="tank${lv<.3?' low':''}" viewBox="0 0 32 40" role="img" aria-label="Réservoir d'eau rempli à ${Math.round(lv*100)} %"><defs><clipPath id="${id}"><rect x="5" y="8" width="22" height="29" rx="5"/></clipPath></defs>
+<rect x="11" y="2.5" width="10" height="5" rx="1.5" fill="currentColor" opacity=".6"/>
+<g clip-path="url(#${id})"><rect x="5" y="8" width="22" height="29" fill="#fff" opacity=".9"/><g class="lvl" data-to="${lv.toFixed(3)}" style="transform:translateY(${((1-from)*30).toFixed(2)}px)"><path class="wv" fill="${col}" d="M-3 9q2-2 4 0t4 0 4 0 4 0 4 0 4 0 4 0 4 0 4 0 4 0V40H-3z"/><path fill="#fff" opacity=".35" d="M8 14h3v18H8z"/></g></g>
+<rect x="5" y="8" width="22" height="29" rx="5" fill="none" stroke="currentColor" stroke-width="2.4"/>
+<path d="M22 15h3M22 22.5h3M22 30h3" stroke="currentColor" stroke-width="1.6" opacity=".55"/></svg>`;
+}
+/* fait monter ou descendre l'eau jusqu'à son niveau réel (animation après un arrosage) */
+function animateTanks(root=document){
+  requestAnimationFrame(()=>requestAnimationFrame(()=>root.querySelectorAll('.tank .lvl[data-to]').forEach(g=>{g.style.transform=`translateY(${((1-+g.dataset.to)*30).toFixed(2)}px)`})));
+}
+
 /* ---------- rendu ---------- */
 function render(){
   if(!loaded)return;
+  if(dragOn){renderLater=true;return}
   const rooms=[...new Set(plants.map(p=>p.room).filter(Boolean))].sort();
   const rf=$('#roomF'),cur=rf.value;
   rf.innerHTML='<option value="">Toutes les pièces</option>'+rooms.map(r=>`<option${r===cur?' selected':''}>${esc(r)}</option>`).join('');
@@ -108,22 +131,20 @@ function render(){
   $('#todo').innerHTML=!plants.length?`<div class="empty cta"><label class="big" for="quickFile" aria-label="Ajouter une plante">${ic('cam')}</label><b>Ajoutez votre première plante</b><span>Prenez-la en photo : l'app reconnaît l'espèce toute seule.</span></div>`
     :!tasks.length?'<div class="empty">Rien à faire aujourd\'hui. Toutes les plantes sont à jour.</div>'
     :tasks.map(t=>`<div class="task${t.late?' late':''}${originOf(t.p)?' orig':''}" style="${oStyle(t.p)}">${t.p.photoId?pimg(t.p.photoId):'<div style="width:64px;height:64px;border-radius:16px;background:var(--mist)">'+LEAF+'</div>'}
-      <div><b>${esc(t.p.name)}</b><div class="what">${esc(t.txt)}${t.p.room?' · '+esc(t.p.room):''}</div></div>
+      <div><b>${esc(dname(t.p))}</b><div class="what">${esc(t.txt)}${t.p.room?' · '+esc(t.p.room):''}</div></div>
       <button class="ib ${t.c}" data-task="${t.kind}" data-id="${esc(t.p.id)}">${ic(t.i)}${t.btn}</button></div>`).join('');
   const q=$('#q').value.trim().toLowerCase(),room=rf.value;
   const health={};logs.forEach(l=>{if(l.analysis&&(!health[l.plantId]||health[l.plantId].at<l.at))health[l.plantId]=l});
-  const list=st.filter(([p])=>(!room||p.room===room)&&(!q||(p.name+' '+(p.species||'')+' '+(p.room||'')).toLowerCase().includes(q))).sort((a,b)=>a[1].waterIn-b[1].waterIn);
+  const list=st.filter(([p])=>(!room||p.room===room)&&(!q||(p.name+' '+(p.nickname||'')+' '+(p.species||'')+' '+(p.room||'')).toLowerCase().includes(q))).sort(sorter());
   $('#grid').innerHTML=list.map(([p,s])=>{
-    const pct=Math.max(0,Math.min(100,s.sinceW===null?0:(s.waterIn/s.w)*100));
     const o=originOf(p);
-    return `<button class="card${o?' orig':''}" style="${oStyle(p)}" data-open="${esc(p.id)}"><div class="pic">${pimg(p.photoId,p.name)}${s.photoDue?'<span class="badge">Photo du mois</span>':''}${health[p.id]?.analysis?.niveau>0?`<span class="badge hb${health[p.id].analysis.niveau>1?' bad':''}">${esc(health[p.id].analysis.etat)}</span>`:''}<span class="chip${s.waterIn<=0?' due':''}">${ic('drop')}${s.sinceW===null||s.waterIn<=0?'À arroser':s.waterIn+' j'}</span></div>
-    <div class="body">${o?`<div class="ostripe"></div>`:''}<h3>${esc(p.name)}</h3>${o?`<div class="opays">${flag(o)}${esc(o.pays)}</div>`:''}<div class="sp">${esc(p.species||'Espèce inconnue')}${p.room?' · <span style="font-style:normal">'+esc(p.room)+'</span>':''}</div>
-    <div class="meter${s.waterIn<=0?' due':''}"><i style="width:${pct}%"></i></div>
+    return `<button class="card${o?' orig':''}" style="${oStyle(p)}" data-open="${esc(p.id)}"><div class="pic">${pimg(p.photoId,p.name)}${s.photoDue?'<span class="badge">Photo du mois</span>':''}${health[p.id]?.analysis?.niveau>0?`<span class="badge hb${health[p.id].analysis.niveau>1?' bad':''}">${esc(health[p.id].analysis.etat)}</span>`:''}<span class="chip${s.waterIn<=0?' due':''}">${tank(p,'c')}${s.sinceW===null||s.waterIn<=0?'À arroser':s.waterIn+' j'}</span></div>
+    <div class="body">${o?`<div class="ostripe"></div>`:''}<h3>${esc(dname(p))}</h3>${p.nickname&&p.nickname!==p.name?`<span class="nick">${esc(p.name)}</span>`:''}${o?`<div class="opays">${flag(o)}${esc(o.pays)}</div>`:''}<div class="sp">${esc(p.species||'Espèce inconnue')}${p.room?' · <span style="font-style:normal">'+esc(p.room)+'</span>':''}</div>
     <div class="mtxt">Tous les ${s.w} jours</div></div></button>`}).join('')
     ||(plants.length?'<div class="empty">Aucune plante ne correspond.</div>':'');
-  hydrate();
+  hydrate();animateTanks($('#grid'));
   if(openId)renderPlant();
-  if(NATIVE)try{Android.saveSchedule(JSON.stringify(plants.map(p=>({name:p.name,lastWatered:p.lastWatered||0,waterEvery:+p.waterEvery||7,lastPhoto:p.lastPhoto||0}))))}catch{}
+  if(NATIVE)try{Android.saveSchedule(JSON.stringify(plants.map(p=>({name:dname(p),lastWatered:p.lastWatered||0,waterEvery:+p.waterEvery||7,lastPhoto:p.lastPhoto||0}))))}catch{}
 }
 
 const rgba=(hex,a)=>{const n=parseInt(hex.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${a})`};
@@ -137,7 +158,7 @@ function renderPlant(){
   const p=plants.find(x=>x.id===openId);
   if(!p){closeAll();return}
   const s=status(p),pl=logs.filter(l=>l.plantId===p.id).sort((a,b)=>b.at-a.at),c=careOf(p);
-  $('#pName').textContent=p.name;
+  $('#pName').innerHTML=esc(dname(p))+(p.nickname&&p.nickname!==p.name?`<span class="nickof">${esc(p.name)}</span>`:'');
   const ov=$('#ovPlant .sheet');ov.setAttribute('style',oStyle(p));ov.classList.toggle('orig',!!originOf(p));
   const lastCheck=pl.find(l=>l.analysis);
   const tabsHtml=[['suivi','Suivi'],['portrait','Portrait'],['entretien','Entretien'],['astuces','Astuces'],['photos','Photos']].map(([t,l])=>`<button role="tab" aria-selected="${tab===t}" data-tab="${t}">${l}</button>`).join('');
@@ -152,8 +173,9 @@ function renderPlant(){
     ${c===CARE.generic?'<div class="note">Fiche générale : cette espèce n\'est pas encore dans la base de l\'app.</div>':''}
     <form id="editF" class="sbody" style="padding:0"><div class="row2">
       <label>Nom<input type="text" id="eName" value="${esc(p.name)}" required></label>
-      <label>Espèce<input type="text" id="eSpecies" value="${esc(p.species||'')}"></label></div>
-      <div class="row2"><label>Pièce<input type="text" id="eRoom" list="rooms" value="${esc(p.room||'')}"></label>
+      <label>Surnom<input type="text" id="eNick" maxlength="40" value="${esc(p.nickname||'')}" placeholder="ex. Gaston"></label></div>
+      <label>Espèce<input type="text" id="eSpecies" value="${esc(p.species||'')}"></label><div class="row2">
+      <label>Pièce<input type="text" id="eRoom" list="rooms" value="${esc(p.room||'')}"></label>
       <label>Arroser tous les (jours)<input type="number" id="eWater" min="1" max="90" value="${esc(s.w)}"></label>
       <label>Engrais tous les (jours)<input type="number" id="eFert" min="7" max="365" value="${esc(+p.fertEvery||30)}"></label></div>
       <div class="acts"><button class="dark" type="submit">Enregistrer</button><button class="danger" type="button" id="delP">Supprimer la plante</button></div></form>`;
@@ -173,22 +195,22 @@ function renderPlant(){
   }else{
     const ph=pl.filter(l=>l.photoId);
     const nph=plantPhotoIds(p).length;
-    inner=`<label class="pick small" for="gFile">${ic('pics')}Ajouter des photos</label>`+(nph?`<button class="pick small alt" id="reidB" type="button">${ic('sprout')}Reconnaître l'espèce avec ${nph>1?(nph>MAXPL?`les ${MAXPL} photos les plus récentes`:`les ${nph} photos`):'la photo'}</button><div id="reidBox"></div>`:'')+(ph.length?`<div class="photos">${ph.map(l=>`<figure>${pimg(l.photoId,'Photo du '+fmt(l.at))}<figcaption>${fmt(l.at)}${l.analysis?.etat?' · '+esc(l.analysis.etat):''}</figcaption>${l.photoId===p.photoId?'<div class="note">Photo principale</div>':`<button class="mini" data-main="${esc(l.photoId)}">Mettre en principale</button>`}</figure>`).join('')}</div>`:'<div class="empty">Aucune photo pour l\'instant.</div>');
+    inner=`<label class="pick small" for="gFile">${ic('pics')}Ajouter des photos</label>`+(nph?`<button class="pick small alt" id="reidB" type="button">${ic('sprout')}Reconnaître l'espèce avec ${nph>1?(nph>MAXPL?`les ${MAXPL} photos les plus récentes`:`les ${nph} photos`):'la photo'}</button><div id="reidBox"></div>`:'')+(ph.length?`<div class="photos">${ph.map(l=>`<figure>${pimg(l.photoId,'Photo du '+fmt(l.at))}<figcaption>${fmt(l.at)}${l.analysis?.etat?' · '+esc(l.analysis.etat):''}</figcaption>${l.photoId===p.photoId?'<div class="note">★ Photo principale</div>':`<button class="mini" data-main="${esc(l.photoId)}">Choisir comme principale</button>`}</figure>`).join('')}</div>`:'<div class="empty">Aucune photo pour l\'instant.</div>');
   }
-  $('#pBody').innerHTML=`<div class="hero"><div class="pic">${pimg(p.photoId,p.name)}</div>
+  $('#pBody').innerHTML=`<div class="hero"><div class="pic">${pimg(p.photoId,dname(p))}${p.photoPinned?'<span class="pin">★ Choisie</span>':''}<button class="chg" type="button" id="chgMain">${ic('pics')}${p.photoId?'Changer':'Choisir une photo'}</button></div>
     <div style="display:grid;gap:10px;align-content:start"><div class="sp" style="font-size:17px">${esc(p.species||'Espèce inconnue')}${p.commonName?' · '+esc(p.commonName):''}</div>${originOf(p)?`<div class="opays big">${flag(originOf(p))}Originaire de : ${esc(originOf(p).pays)}</div>`:''}
     <div>${p.room?esc(p.room)+' · ':''}Arrosée ${ago(p.lastWatered)} · photo ${ago(p.lastPhoto)}</div>
-    <div class="meter${s.waterIn<=0?' due':''}"><i style="width:${Math.max(0,Math.min(100,s.sinceW===null?0:s.waterIn/s.w*100))}%"></i></div>
-    <div class="mtxt">${s.sinceW===null?'Pas encore arrosée':s.waterIn<=0?'À arroser maintenant':'Prochain arrosage dans '+s.waterIn+' j'}</div>
+    ${nickEdit?`<form class="nickf" id="nickF"><label>Surnom de la plante<input type="text" id="nickT" maxlength="40" value="${esc(p.nickname||'')}" placeholder="ex. Gaston"></label><button class="dark" type="submit">OK</button></form>`:`<div><button class="mini edit" type="button" id="nickB">${ic('pen')}${p.nickname?'Changer le surnom':'Donner un surnom'}</button></div>`}
+    <div class="tankrow">${tank(p,'h')}<div><b>${s.sinceW===null?'Réservoir vide':s.waterIn<=0?'Réservoir vide : à arroser':'Réservoir à '+Math.round(waterLevel(p)*100)+' %'}</b><div class="mtxt">${s.sinceW===null?'Pas encore arrosée':s.waterIn<=0?'À arroser maintenant':'Prochain arrosage dans '+s.waterIn+' j'}</div></div></div>
     ${pl.some(l=>l.type==='arrosage')?`<button class="mini edit" type="button" data-editlast="arrosage">${ic('pen')}Modifier le dernier arrosage</button>`:''}
     </div></div>
     <div class="acts4"><button class="tile w" data-act="arrosage">${ic('drop')}Arrosée</button><button class="tile f" data-act="engrais">${ic('sprout')}Engrais</button><button class="tile r" data-act="rempotage">${ic('pot')}Rempotée</button><button class="tile ph" data-act="photo">${ic('cam')}Photo du mois</button><label class="tile g" for="gFile">${ic('pics')}Ajouter des photos</label><button class="tile d" data-act="diag">${ic('heart')}Diagnostic santé</button></div>
     <div class="tabs" role="tablist">${tabsHtml}</div>${inner}`;
-  hydrate($('#pBody'));
+  hydrate($('#pBody'));animateTanks($('#pBody'));
 }
 
 /* ---------- modifier un soin ou une note ---------- */
-let editLog=null;
+let editLog=null,nickEdit=false;
 const fmtT=ms=>fmt(ms)+' à '+new Date(ms).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
 const toLocalInput=ms=>{const d=new Date(ms-new Date(ms).getTimezoneOffset()*60000);return d.toISOString().slice(0,16)};
 function editHtml(l){
@@ -232,13 +254,13 @@ async function addLog(plantId,type,extra={}){
   await fs.collection('logs').add({plantId,type,at,byName:who(),...extra});
   const field={arrosage:'lastWatered',engrais:'lastFertilized',rempotage:'lastRepotted',photo:'lastPhoto'}[type];
   const patch={};if(field)patch[field]=at;
-  if(type==='photo'&&extra.photoId)patch.photoId=extra.photoId;
+  if(type==='photo'&&extra.photoId&&!plants.find(x=>x.id===plantId)?.photoPinned)patch.photoId=extra.photoId;
   if(Object.keys(patch).length)await fs.collection('plants').doc(plantId).update(patch);
 }
 async function quick(plantId,type){
   if(!fs)return notReady();
   if(type==='photo')return openMonth(plantId);
-  try{await addLog(plantId,type);const p=plants.find(x=>x.id===plantId);toast(`${TYPES[type]} noté pour ${p?p.name:'la plante'}.`)}
+  try{await addLog(plantId,type);const p=plants.find(x=>x.id===plantId);toast(`${TYPES[type]} noté pour ${dname(p)}.`)}
   catch(e){toast('Échec de l\'enregistrement, réessayez.')}
 }
 async function shrink(file,max=1024,q=.8){
@@ -361,7 +383,7 @@ $('#aForm').addEventListener('submit',async e=>{
     const ref=fs.collection('plants').doc();
     const ids=[];for(const d of addPhotos)ids.push(await savePhoto(d,ref.id));
     const photoId=ids[0]||'';
-    await ref.set({name:$('#fName').value.trim(),species:$('#fSpecies').value.trim(),commonName:(sp.commonNames||[])[0]||'',family:sp.family?.scientificNameWithoutAuthor||'',
+    await ref.set({name:$('#fName').value.trim(),nickname:$('#fNick').value.trim(),species:$('#fSpecies').value.trim(),commonName:(sp.commonNames||[])[0]||'',family:sp.family?.scientificNameWithoutAuthor||'',
       room:$('#fRoom').value.trim(),waterEvery:+$('#fWater').value||7,fertEvery:+$('#fFert').value||30,photoId,createdAt:now,
       lastPhoto:photoId?now:null,lastWatered:null,lastFertilized:null,myTips:[]});
     if(photoId)await fs.collection('logs').add({plantId:ref.id,type:'photo',at:now,byName:who(),photoId,note:'Première photo'});
@@ -387,7 +409,7 @@ const SYMPT=[
 let mPlant=null,mData=null;
 function openMonth(id){
   mPlant=plants.find(p=>p.id===id);if(!mPlant)return;
-  mData=null;$('#mTitle').textContent='Photo du mois · '+mPlant.name;$('#mPrev').classList.add('hidden');$('#mFile').value='';$('#mAi').innerHTML='';$('#mCmp').innerHTML='';
+  mData=null;$('#mTitle').textContent='Photo du mois · '+dname(mPlant);$('#mPrev').classList.add('hidden');$('#mFile').value='';$('#mAi').innerHTML='';$('#mCmp').innerHTML='';
   $('#mChecks').innerHTML=SYMPT.map(([k,l])=>`<label><input type="checkbox" value="${k}">${esc(l)}</label>`).join('');
   $('#mSave').disabled=true;show('#ovMonth');
 }
@@ -468,7 +490,7 @@ function dStripUpd(){
 }
 function openDiag(id){
   dPlant=plants.find(p=>p.id===id);if(!dPlant)return;
-  dPhotos=[];dRes=null;$('#dTitle').textContent='Diagnostic · '+dPlant.name;$('#dStrip').innerHTML='';$('#dAi').innerHTML='';$('#dFile').value='';
+  dPhotos=[];dRes=null;$('#dTitle').textContent='Diagnostic · '+dname(dPlant);$('#dStrip').innerHTML='';$('#dAi').innerHTML='';$('#dFile').value='';
   const pid=dPlant.id,total=plantPhotoIds(dPlant).length;
   $('#dInfo').innerHTML=total?'<span class="spin"></span>Chargement des photos de la plante…':'';
   plantPhotos(dPlant).then(ph=>{if(!dPlant||dPlant.id!==pid)return;dPhotos=[...dPhotos.filter(x=>!x.id),...ph].slice(0,MAXPL);dTotal=total;dStripUpd()});
@@ -546,7 +568,9 @@ $('#pBody').addEventListener('click',async e=>{
   if(t.id==='reidB'){reidentify(p);return}
   if(t.dataset.reid!=null){const r=reidRes[+t.dataset.reid];if(!r)return;const sp=r.species||{},sci=sp.scientificNameWithoutAuthor||'',fam=sp.family?.scientificNameWithoutAuthor||'';
     try{await fs.collection('plants').doc(p.id).update({species:sci,commonName:(sp.commonNames||[])[0]||'',family:fam});toast('Espèce mise à jour : '+sci)}catch{toast('Échec, réessayez.')}return}
-  if(t.dataset.main){try{await fs.collection('plants').doc(p.id).update({photoId:t.dataset.main});toast('Photo principale changée.')}catch{toast('Échec, réessayez.')}return}
+  if(t.dataset.main){setMain(p,t.dataset.main);return}
+  if(t.id==='chgMain'){openMain(p.id);return}
+  if(t.id==='nickB'){nickEdit=true;renderPlant();const i=$('#nickT');if(i){i.focus();i.select()}return}
   if(t.dataset.act){quick(p.id,t.dataset.act);return}
   if(t.dataset.deltip!=null){const my=[...(p.myTips||[])];my.splice(+t.dataset.deltip,1);try{await fs.collection('plants').doc(p.id).update({myTips:my})}catch{toast('Échec, réessayez.')}return}
   if(t.id==='delP'){
@@ -560,9 +584,10 @@ $('#pBody').addEventListener('click',async e=>{
 $('#pBody').addEventListener('submit',async e=>{
   e.preventDefault();const p=plants.find(x=>x.id===openId);if(!p||!fs)return;
   try{
+    if(e.target.id==='nickF'){const v=$('#nickT').value.trim().slice(0,40);nickEdit=false;await fs.collection('plants').doc(p.id).update({nickname:v});toast(v?`Surnom enregistré : ${v}`:'Surnom retiré.');renderPlant();return}
     if(e.target.id==='noteF'){const v=$('#noteT').value.trim();if(!v)return;await fs.collection('logs').add({plantId:p.id,type:'note',at:Date.now(),byName:who(),note:v.slice(0,500)});toast('Note ajoutée.')}
     if(e.target.id==='tipF'){const v=$('#tipT').value.trim();if(!v)return;await fs.collection('plants').doc(p.id).update({myTips:[...(p.myTips||[]),{text:v.slice(0,300),byName:who()}]});toast('Astuce ajoutée.')}
-    if(e.target.id==='editF'){await fs.collection('plants').doc(p.id).update({name:$('#eName').value.trim()||p.name,species:$('#eSpecies').value.trim(),room:$('#eRoom').value.trim(),waterEvery:+$('#eWater').value||7,fertEvery:+$('#eFert').value||30});toast('Plante mise à jour.')}
+    if(e.target.id==='editF'){await fs.collection('plants').doc(p.id).update({name:$('#eName').value.trim()||p.name,nickname:$('#eNick').value.trim(),species:$('#eSpecies').value.trim(),room:$('#eRoom').value.trim(),waterEvery:+$('#eWater').value||7,fertEvery:+$('#eFert').value||30});toast('Plante mise à jour.')}
   }catch{toast('Échec, réessayez.')}
 });
 
@@ -574,6 +599,7 @@ function openSettings(){
     try{const q=qrcode(0,'M');q.addData('nosplantes://foyer?c='+c);q.make();$('#sQr').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true})}catch{$('#sQr').innerHTML=''}}
   $('#sApp').classList.toggle('hidden',!(NATIVE&&Android.shareApp));
   $('#sFb').value='';$('#sPid').value=cfg.firebase?.projectId||'';$('#sApi').value=cfg.firebase?.apiKey||'';
+  renderPerso();
   $('#sVer').textContent=NATIVE?'Version '+(Android.version()||''):'';
   show('#ovSet');
 }
@@ -619,6 +645,175 @@ function closeAll(){document.querySelectorAll('.ov.on').forEach(o=>o.classList.r
 window.onBack=()=>{if(document.querySelector('.ov.on')){closeAll();return true}return false};
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeAll));
 document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)closeAll()}));
+
+/* ---------- personnalisation de l'affichage (propre à ce téléphone) ---------- */
+const THEMES={
+  foret:['Forêt',{bg:'#ffffff',card:'#ffffff',ink:'#14231a',mute:'#5b6b61',leaf:'#1d5236',leaf2:'#2f7a52',mist:'#eef5ef',line:'#dbe6de'},{bg:'#0f1a14',card:'#132119',ink:'#e8f0ea',mute:'#9db1a4',leaf:'#163f2a',leaf2:'#3c9a69',mist:'#16251c',line:'#24372b'}],
+  ocean:['Océan',{bg:'#ffffff',card:'#ffffff',ink:'#10232e',mute:'#557080',leaf:'#134e6f',leaf2:'#1f7fa8',mist:'#eaf3f8',line:'#d3e3ec'},{bg:'#0d1820',card:'#111f29',ink:'#e6f0f5',mute:'#9bb3c2',leaf:'#10384f',leaf2:'#3a9cc8',mist:'#142430',line:'#213846'}],
+  lavande:['Lavande',{bg:'#ffffff',card:'#ffffff',ink:'#221a33',mute:'#6a6080',leaf:'#4b3a78',leaf2:'#7a5cc2',mist:'#f2eefa',line:'#e0d8f0'},{bg:'#15121e',card:'#1a1625',ink:'#eee9f7',mute:'#aaa0c0',leaf:'#2f2550',leaf2:'#9b82e0',mist:'#1f1a2c',line:'#332b47'}],
+  terre:['Terre cuite',{bg:'#ffffff',card:'#ffffff',ink:'#2e1a12',mute:'#7a6156',leaf:'#8a3b1f',leaf2:'#c0612f',mist:'#fbf0e9',line:'#efd9cb'},{bg:'#1c1310',card:'#22170f',ink:'#f6ebe4',mute:'#c0a597',leaf:'#5a2614',leaf2:'#e0844f',mist:'#281b16',line:'#3e2a21'}],
+  sakura:['Sakura',{bg:'#ffffff',card:'#ffffff',ink:'#33161f',mute:'#7f5b67',leaf:'#9c3d63',leaf2:'#d0688f',mist:'#fdf0f4',line:'#f3d6e0'},{bg:'#1d1116',card:'#231419',ink:'#f8e9ef',mute:'#c6a1af',leaf:'#5e2238',leaf2:'#e889ab',mist:'#2a1820',line:'#44283a'}],
+  ardoise:['Ardoise',{bg:'#ffffff',card:'#ffffff',ink:'#1a2026',mute:'#5e6a75',leaf:'#2e3a46',leaf2:'#4f6b84',mist:'#eef1f4',line:'#d9dfe5'},{bg:'#101418',card:'#141a20',ink:'#e7ecf0',mute:'#9eabb6',leaf:'#1f2a33',leaf2:'#7f9db5',mist:'#182028',line:'#2a343e'}]
+};
+const ACCENTS={soleil:['Soleil','#f4c430'],corail:['Corail','#ff8a65'],menthe:['Menthe','#5fd3a6'],ciel:['Ciel','#6cc4f5'],lilas:['Lilas','#c7a6ff'],rose:['Rose','#ff9fc4']};
+const MODES=[['auto','Automatique'],['light','Clair'],['dark','Sombre']];
+const SIZES=[[1,'Normale'],[1.12,'Grande'],[1.25,'Très grande']];
+const LAYS=[['grille','Grille'],['grand','Grandes'],['liste','Liste']];
+const UI0={theme:'foret',accent:'soleil',mode:'auto',size:1,lay:'grille',origin:true,day:true,anim:true,home:['day','todo','plants'],sort:'eau',order:[]};
+let ui={...UI0,...(load('ui')||{})};
+const saveUI=()=>save('ui',ui);
+/* Les règles « sombre » de la feuille de style sont déplacées dans une balise à part,
+   pour pouvoir forcer le mode clair ou sombre quel que soit le réglage du téléphone. */
+const darkCss=(()=>{
+  let txt='';
+  for(const sh of document.styleSheets){let rules;try{rules=sh.cssRules}catch{continue}
+    for(let i=rules.length-1;i>=0;i--){const r=rules[i];if(r.media&&/prefers-color-scheme:\s*dark/.test(r.conditionText||r.media.mediaText)){txt=[...r.cssRules].map(x=>x.cssText).join('\n')+'\n'+txt;sh.deleteRule(i)}}}
+  const el=document.createElement('style');el.id='darkCss';document.head.appendChild(el);
+  return {el,txt};
+})();
+const mqDark=matchMedia('(prefers-color-scheme: dark)');
+function applyUI(){
+  const dark=ui.mode==='dark'||(ui.mode==='auto'&&mqDark.matches);
+  darkCss.el.textContent=ui.mode==='dark'?darkCss.txt:ui.mode==='light'?'':`@media (prefers-color-scheme: dark){${darkCss.txt}}`;
+  const t=THEMES[ui.theme]||THEMES.foret,pal=dark?t[2]:t[1],r=document.documentElement;
+  for(const [k,v] of Object.entries(pal))r.style.setProperty('--'+k,v);
+  r.style.setProperty('--sun',(ACCENTS[ui.accent]||ACCENTS.soleil)[1]);
+  r.style.colorScheme=dark?'dark':'light';
+  const z=+ui.size||1;
+  if(NATIVE&&Android.setTextZoom){try{Android.setTextZoom(Math.round(z*100))}catch{}}
+  else r.style.zoom=z!==1?String(z):'';
+  const b=document.body;
+  b.classList.remove('lay-grand','lay-liste');if(ui.lay!=='grille')b.classList.add('lay-'+ui.lay);
+  b.classList.toggle('no-origin',!ui.origin);b.classList.toggle('no-anim',!ui.anim);
+  const ds=$('#dayS');if(ds)ds.classList.toggle('hidden',!ui.day);
+  if(NATIVE&&Android.setBarColor)try{Android.setBarColor(pal.leaf)}catch{}
+}
+mqDark.addEventListener?.('change',()=>{if(ui.mode==='auto')applyUI()});
+function renderPerso(){
+  const pr=(v,cur)=>`aria-pressed="${String(v)===String(cur)}"`;
+  $('#uTheme').innerHTML=Object.entries(THEMES).map(([k,[l,a]])=>`<button type="button" data-ui="theme" data-v="${k}" ${pr(k,ui.theme)}><span class="dot" style="background:linear-gradient(135deg,${a.leaf} 0 50%,${a.leaf2} 50% 75%,${a.mist} 75%)"></span>${l}</button>`).join('');
+  $('#uAccent').innerHTML=Object.entries(ACCENTS).map(([k,[l,c]])=>`<button type="button" data-ui="accent" data-v="${k}" ${pr(k,ui.accent)}><span class="dot" style="background:${c}"></span>${l}</button>`).join('');
+  $('#uMode').innerHTML=MODES.map(([k,l])=>`<button type="button" data-ui="mode" data-v="${k}" ${pr(k,ui.mode)}>${l}</button>`).join('');
+  $('#uSize').innerHTML=SIZES.map(([k,l])=>`<button type="button" data-ui="size" data-v="${k}" ${pr(k,ui.size)}>${l}</button>`).join('');
+  $('#uLay').innerHTML=LAYS.map(([k,l])=>`<button type="button" data-ui="lay" data-v="${k}" ${pr(k,ui.lay)}>${l}</button>`).join('');
+  $('#uOrigin').checked=ui.origin;$('#uDay').checked=ui.day;$('#uAnim').checked=ui.anim;
+}
+$('#sPerso').addEventListener('click',e=>{
+  const b=e.target.closest('[data-ui]');
+  if(b){const k=b.dataset.ui;ui[k]=k==='size'?+b.dataset.v:b.dataset.v;saveUI();applyUI();renderPerso();return}
+  if(e.target.id==='uReset'){ui={...UI0,home:ui.home,order:ui.order,sort:ui.sort};saveUI();applyUI();renderPerso();applyHome();toast('Affichage d\'origine rétabli.');return}
+  if(e.target.id==='uHome'){closeAll();window.scrollTo({top:0});startReorder();return}
+});
+$('#sPerso').addEventListener('change',e=>{
+  const m={uOrigin:'origin',uDay:'day',uAnim:'anim'}[e.target.id];if(!m)return;
+  ui[m]=e.target.checked;saveUI();applyUI();if(m==='day'&&ui.day)renderDay();
+});
+
+/* ---------- ordre des plantes ---------- */
+function sorter(){
+  if(ui.sort==='nom')return (a,b)=>dname(a[0]).localeCompare(dname(b[0]),'fr');
+  if(ui.sort==='perso'){const pos=id=>{const i=ui.order.indexOf(id);return i<0?1e6:i};return (a,b)=>pos(a[0].id)-pos(b[0].id)||a[1].waterIn-b[1].waterIn}
+  return (a,b)=>a[1].waterIn-b[1].waterIn;
+}
+
+/* ---------- glisser-déposer après un appui long (accueil et plantes) ---------- */
+let dragOn=false,renderLater=false;
+function sortable(box,sel,o){
+  let t=null,st=null,d=null,eatClick=false,auto=null,lastY=0;
+  const kids=()=>[...box.querySelectorAll(sel)].filter(x=>x.parentElement===box);
+  const items=()=>kids().filter(x=>!x.classList.contains('hidden'));
+  let before='';
+  const place=(x,y)=>{d.el.style.transform='';const r=d.el.getBoundingClientRect();d.el.style.transform=`translate(${o.axisY?0:x-d.gx-r.left}px,${y-d.gy-r.top}px)`};
+  function begin(){
+    t=null;const el=st.el;if(o.onStart)o.onStart(el);
+    const r=el.getBoundingClientRect();
+    d={el,gx:Math.min(Math.max(st.x-r.left,0),r.width),gy:Math.min(Math.max(st.y-r.top,0),r.height),id:st.id};
+    before=kids().map(x=>x.getAttribute(o.key)).join('|');
+    dragOn=true;eatClick=true;el.classList.add('dragging');try{navigator.vibrate&&navigator.vibrate(25)}catch{}
+    place(st.x,st.y);lastY=st.y;
+    auto=setInterval(()=>{const h=innerHeight,z=lastY<90?-12:lastY>h-160?12:0;if(z){const sc=document.querySelector('.ov.on .sheet');(sc||window).scrollBy(0,z)}},16);
+  }
+  function move(e){
+    if(!st||e.pointerId!==st.id)return;
+    if(!d){if(Math.hypot(e.clientX-st.x,e.clientY-st.y)>10){clearTimeout(t);t=null;st=null}return}
+    e.preventDefault();lastY=e.clientY;
+    const over=items().find(x=>{if(x===d.el)return false;const r=x.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom});
+    if(over){const all=items();box.insertBefore(d.el,all.indexOf(over)>all.indexOf(d.el)?over.nextSibling:over)}
+    place(e.clientX,e.clientY);
+  }
+  function end(e){
+    if(!st||(e&&e.pointerId!==st.id))return;
+    clearTimeout(t);t=null;st=null;if(!d)return;
+    clearInterval(auto);d.el.classList.remove('dragging');d.el.style.transform='';
+    const order=kids().map(x=>x.getAttribute(o.key));d=null;dragOn=false;
+    if(order.join('|')!==before)o.onDrop(order);setTimeout(()=>{eatClick=false},350);
+    if(renderLater){renderLater=false;render()}
+  }
+  box.addEventListener('pointerdown',e=>{
+    if(e.button>0||st)return;
+    const el=e.target.closest(sel);if(!el||el.parentElement!==box)return;
+    if(e.target.closest('input,select,textarea,a,.x,[data-mv]'))return;
+    if(o.handle&&!o.handle(e,el))return;
+    st={el,x:e.clientX,y:e.clientY,id:e.pointerId};eatClick=false;
+    if(o.now&&o.now())begin();else t=setTimeout(begin,o.delay||450);
+  });
+  addEventListener('pointermove',move,{passive:false});
+  addEventListener('pointerup',end);addEventListener('pointercancel',e=>{if(st&&!d)end(e)});
+  addEventListener('touchmove',e=>{if(d)e.preventDefault()},{passive:false});
+  box.addEventListener('click',e=>{if(eatClick){e.stopPropagation();e.preventDefault();eatClick=false}},true);
+  box.addEventListener('contextmenu',e=>{if(e.target.closest(sel))e.preventDefault()});
+  box.addEventListener('dragstart',e=>{if(e.target.closest(sel))e.preventDefault()});
+}
+/* Accueil : appui long sur un titre de bloc, puis déplacement */
+const HOME=$('#home');
+function applyHome(){
+  const order=[...ui.home];for(const k of ['day','todo','plants'])if(!order.includes(k))order.push(k);
+  for(const k of order){const s=HOME.querySelector(`[data-sec="${k}"]`);if(s)HOME.appendChild(s)}
+}
+function startReorder(){if(HOME.classList.contains('reorder'))return;HOME.classList.add('reorder');$('#reBar').classList.remove('hidden')}
+function stopReorder(){HOME.classList.remove('reorder');$('#reBar').classList.add('hidden');toast('Ordre de l\'accueil enregistré.')}
+const saveHome=order=>{ui.home=order;saveUI()};
+sortable(HOME,'section[data-sec]',{key:'data-sec',axisY:true,
+  handle:(e,el)=>HOME.classList.contains('reorder')||!!e.target.closest('h2,.toolbar,.rbar'),
+  now:()=>HOME.classList.contains('reorder'),
+  onStart:()=>startReorder(),onDrop:saveHome});
+HOME.addEventListener('click',e=>{const b=e.target.closest('[data-mv]');if(!b)return;
+  const sec=b.closest('section'),all=[...HOME.querySelectorAll('section[data-sec]')].filter(x=>!x.classList.contains('hidden')),i=all.indexOf(sec),j=i+(+b.dataset.mv);
+  if(j<0||j>=all.length)return;HOME.insertBefore(sec,+b.dataset.mv>0?all[j].nextSibling:all[j]);saveHome([...HOME.querySelectorAll('section[data-sec]')].map(x=>x.dataset.sec))});
+$('#reDone').addEventListener('click',stopReorder);
+/* Plantes : appui long sur une carte, puis déplacement : l'ordre devient « Mon ordre » */
+sortable($('#grid'),'.card',{key:'data-open',onDrop:order=>{
+  const rest=ui.order.filter(id=>!order.includes(id));ui.order=[...order,...rest];
+  const was=ui.sort;ui.sort='perso';saveUI();$('#sortF').value='perso';
+  if(was!=='perso')toast('Ordre personnalisé enregistré (tri « Mon ordre »).');render()}});
+$('#sortF').value=ui.sort;
+$('#sortF').addEventListener('change',e=>{ui.sort=e.target.value;saveUI();render()});
+applyUI();applyHome();
+
+/* ---------- photo principale choisie ---------- */
+let pmPlant=null;
+async function setMain(p,photoId){
+  try{await fs.collection('plants').doc(p.id).update({photoId,photoPinned:true});toast('Photo principale choisie : elle restera affichée.')}catch{toast('Échec, réessayez.')}
+}
+function openMain(id){
+  pmPlant=plants.find(p=>p.id===id);if(!pmPlant)return;
+  $('#pmTitle').textContent='Photo principale · '+dname(pmPlant);
+  const ids=plantPhotoIds(pmPlant);
+  $('#pmGrid').innerHTML=ids.length?ids.map(i=>`<button type="button" data-pm="${esc(i)}" aria-pressed="${i===pmPlant.photoId}" aria-label="Choisir cette photo">${pimg(i,'Photo de la plante')}</button>`).join(''):'<div class="empty">Aucune photo pour l\'instant : prenez-en une.</div>';
+  $('#pmAuto').classList.toggle('hidden',!pmPlant.photoPinned);
+  show('#ovMain');hydrate($('#pmGrid'));
+}
+const backToPlant=id=>{$('#ovMain').classList.remove('on');openId=id;renderPlant()};
+$('#pmGrid').addEventListener('click',async e=>{const b=e.target.closest('[data-pm]');if(!b||!pmPlant)return;const id=pmPlant.id;await setMain(pmPlant,b.dataset.pm);backToPlant(id)});
+$('#pmFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f||!pmPlant||!fs)return;
+  try{const d=await shrink(f),id=await savePhoto(d,pmPlant.id);await fs.collection('logs').add({plantId:pmPlant.id,type:'galerie',at:Date.now(),byName:who(),photoId:id,note:'Photo principale'});await setMain(pmPlant,id);backToPlant(pmPlant.id)}catch{toast('Échec de l\'envoi, réessayez.')}
+});
+$('#pmAuto').addEventListener('click',async()=>{
+  if(!pmPlant)return;const l=logs.filter(x=>x.plantId===pmPlant.id&&x.type==='photo'&&x.photoId).sort((a,b)=>b.at-a.at)[0];
+  try{await fs.collection('plants').doc(pmPlant.id).update({photoPinned:false,photoId:l?l.photoId:pmPlant.photoId});toast('La photo principale suivra la dernière photo du mois.');backToPlant(pmPlant.id)}catch{toast('Échec, réessayez.')}
+});
+
 /* ---------- découvertes et actualités ---------- */
 const DCAT=DISCOVER.CAT,DALL=DISCOVER.D;
 const dayN=()=>Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000);
@@ -630,23 +825,21 @@ function renderDay(){
   const pool=seeded(DALL.filter(d=>d[0]!=='mois'),20261213);
   const d=pool[(dayN()+dayOff)%pool.length];
   $('#dayCard').innerHTML=dCard(d,`<div class="row"><button class="ghost" type="button" id="dayNext">Une autre !</button><button class="ghost" type="button" id="dayMore">Toutes les découvertes</button></div>`);
-  $('#dayS').classList.remove('hidden');
+  $('#dayS').classList.toggle('hidden',ui.day===false);
 }
 $('#dayCard').addEventListener('click',e=>{if(e.target.id==='dayNext'){dayOff++;renderDay()}else if(e.target.id==='dayMore')openDisc('tout')});
 let xCat='tout';
 function openDisc(cat){xCat=cat;renderDisc();show('#ovDisc');$('#ovDisc .sbody').scrollTop=0}
 function renderDisc(){
-  const cats=[['tout','Tout','#2b6e45','🌿'],['news','Actualités','#1769aa','📰'],...Object.entries(DCAT).map(([k,v])=>[k,v[0],v[1],v[2]])];
+  const cats=[['tout','Tout','#2b6e45','🌿'],...Object.entries(DCAT).map(([k,v])=>[k,v[0],v[1],v[2]])];
   $('#xChips').innerHTML=cats.map(([k,l,c,e])=>`<button type="button" data-cat="${k}" style="--c:${c};--c3:${c}2e" aria-pressed="${xCat===k}">${e} ${esc(l)}</button>`).join('');
-  $('#xTitle').textContent=xCat==='news'?'Actualités du monde végétal':'Découvertes';
-  if(xCat==='news'){renderNews();return}
   const list=xCat==='tout'?seeded(dItems(),dayN()):dItems().filter(d=>d[0]===xCat);
   const m=xCat==='tout'?DALL.find(d=>d[0]==='mois'&&d[3]===new Date().getMonth()+1):null;
   $('#xList').innerHTML=(m?dCard(m):'')+list.filter(d=>d!==m).map(d=>dCard(d)).join('')+`<div class="note">${dItems().length} découvertes dans l'app, présentées dans un ordre différent chaque jour.</div>`;
 }
 $('#xChips').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(!b)return;xCat=b.dataset.cat;renderDisc();$('#ovDisc .sbody').scrollTop=0});
 $('#discBtn').addEventListener('click',()=>{closeAll();openDisc('tout')});
-$('#newsBtn').addEventListener('click',()=>{closeAll();openDisc('news')});
+$('#newsBtn').addEventListener('click',()=>{closeAll();show('#ovNews');$('#ovNews .sheet').scrollTop=0;renderNews()});
 
 const FEEDS=[
   ['https://news.google.com/rss/search?q=plantes+d%27int%C3%A9rieur+OR+botanique+OR+jardinage&hl=fr&gl=FR&ceid=FR:fr','',false],
@@ -685,18 +878,17 @@ async function loadNews(force){
 }
 async function renderNews(force){
   if(newsLoading)return;newsLoading=true;
-  $('#xList').innerHTML='<div class="empty"><span class="spin"></span>Chargement des actualités…</div>';
+  $('#nList').innerHTML='<div class="empty"><span class="spin"></span>Chargement des actualités…</div>';
   const items=await loadNews(force);newsLoading=false;
-  if(xCat!=='news')return;
   const head=`<div class="row" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="note">Sources : Google Actualités, Jardiner Malin, Sciences et Avenir.</div><button class="ghost" type="button" id="newsRe">Actualiser</button></div>`;
-  $('#xList').innerHTML=head+(items.length?items.map(n=>`<a class="news" href="${esc(n.link)}" target="_blank" rel="noopener"><b>${esc(n.title)}</b><small>${esc(n.source||'')}${n.at?' · '+fmt(n.at):''}</small></a>`).join(''):`<div class="empty">${NATIVE?'Impossible de charger les actualités. Vérifiez la connexion internet puis touchez Actualiser.':'Les actualités ne s\'affichent que dans l\'app Android.'}</div>`);
+  $('#nList').innerHTML=head+(items.length?items.map(n=>`<a class="news" href="${esc(n.link)}" target="_blank" rel="noopener"><b>${esc(n.title)}</b><small>${esc(n.source||'')}${n.at?' · '+fmt(n.at):''}</small></a>`).join(''):`<div class="empty">${NATIVE?'Impossible de charger les actualités. Vérifiez la connexion internet puis touchez Actualiser.':'Les actualités ne s\'affichent que dans l\'app Android.'}</div>`);
 }
-$('#xList').addEventListener('click',e=>{if(e.target.id==='newsRe')renderNews(true)});
+$('#nList').addEventListener('click',e=>{if(e.target.id==='newsRe')renderNews(true)});
 renderDay();
 
 $('#homeBtn').addEventListener('click',()=>{closeAll();window.scrollTo({top:0,behavior:'smooth'})});
 $('#setBtn').addEventListener('click',openSettings);
-$('#grid').addEventListener('click',e=>{const c=e.target.closest('[data-open]');if(!c)return;openId=c.dataset.open;tab='suivi';editLog=null;show('#ovPlant');renderPlant()});
+$('#grid').addEventListener('click',e=>{const c=e.target.closest('[data-open]');if(!c)return;openId=c.dataset.open;tab='suivi';editLog=null;nickEdit=false;show('#ovPlant');renderPlant()});
 $('#todo').addEventListener('click',e=>{const b=e.target.closest('[data-task]');if(b)quick(b.dataset.id,b.dataset.task)});
 $('#q').addEventListener('input',render);$('#roomF').addEventListener('change',render);
 

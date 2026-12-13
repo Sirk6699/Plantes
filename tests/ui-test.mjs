@@ -277,19 +277,130 @@ await step('Section Découvertes : contenu varié', async () => {
   if (r < 8 || r >= n) throw new Error('filtre Record : ' + r);
   await shot(page, '13-records');
 });
-await step('Actualités du monde végétal', async () => {
-  await page.click('[data-cat=news]');
-  await page.locator('#xList .news').first().waitFor({timeout: 4000});
-  const titles = await page.locator('#xList .news b').allTextContents();
+await step('Actualités : écran à part, distinct des Découvertes', async () => {
+  await page.evaluate(() => window.onBack());
+  await page.click('#newsBtn');
+  await page.locator('#nList .news').first().waitFor({timeout: 4000});
+  if (await page.locator('#ovDisc.on').count()) throw new Error('l\'écran Découvertes est ouvert');
+  const titles = await page.locator('#nList .news b').allTextContents();
   if (titles.length !== 4) throw new Error(titles.length + ' actualités : ' + titles.join(' | '));
   if (titles.some(x => x.includes('fusée'))) throw new Error('article hors sujet non filtré');
   if (titles.some(x => x.endsWith('Le Parisien'))) throw new Error('nom du journal resté dans le titre');
   await shot(page, '14-actualites');
   await page.evaluate(() => window.onBack());
+  await page.click('#discBtn'); await page.waitForTimeout(300);
+  if (await page.locator('#ovNews.on').count() || !(await page.locator('#ovDisc.on').count())) throw new Error('Découvertes mène au mauvais écran');
+  if (await page.locator('#xList .news').count()) throw new Error('actualités dans Découvertes');
+  await page.evaluate(() => window.onBack());
+});
+const openPlant = async name => { await page.evaluate(() => window.scrollTo(0, 0)); await page.locator('.card', {hasText: name}).first().click(); await page.waitForTimeout(500); };
+await step('Réservoir d\'arrosage : se remplit à l\'arrosage, baisse avec le temps', async () => {
+  const lv = await page.evaluate(() => [...document.querySelectorAll('.card')].map(c => [c.querySelector('h3').textContent, +c.querySelector('.tank .lvl').dataset.to]));
+  const cal = lv.find(x => x[0] === 'Calathea'); // arrosée il y a 4 jours, tous les 5 jours
+  if (!cal || !(cal[1] > 0 && cal[1] < .4)) throw new Error('niveau Calathea : ' + JSON.stringify(lv));
+  await openPlant('Calathea');
+  if (+(await page.locator('#pBody .tankrow .lvl').getAttribute('data-to')) >= .4) throw new Error('réservoir de la fiche trop plein');
+  await page.locator('#pBody .tankrow').scrollIntoViewIfNeeded(); await shot(page, '04d-reservoir-avant');
+  await page.click('[data-act=arrosage]'); await page.waitForTimeout(1800);
+  if (await page.locator('#pBody .tankrow .lvl').getAttribute('data-to') !== '1.000') throw new Error('réservoir pas rempli après l\'arrosage');
+  const ty = await page.locator('#pBody .tankrow .lvl').evaluate(g => getComputedStyle(g).transform);
+  if (!/matrix\(1, 0, 0, 1, 0, 0\)|none/.test(ty)) throw new Error('animation pas arrivée au plein : ' + ty);
+  await page.locator('#pBody .tankrow').scrollIntoViewIfNeeded(); await shot(page, '04e-reservoir-plein');
+  await page.evaluate(() => window.onBack());
+});
+await step('Surnom d\'une plante', async () => {
+  await openPlant('Le grand monstera');
+  await page.click('#nickB'); await page.fill('#nickT', 'Gaston'); await page.click('#nickF button[type=submit]'); await page.waitForTimeout(600);
+  const n = await page.evaluate(() => window.__store.plants.get('m').nickname);
+  if (n !== 'Gaston') throw new Error('surnom enregistré : ' + n);
+  if (!(await page.locator('#pName').innerText()).includes('Gaston')) throw new Error('titre de la fiche');
+  await shot(page, '04c-surnom');
+  await page.evaluate(() => window.onBack());
+  if (!(await page.locator('.card h3', {hasText: 'Gaston'}).count())) throw new Error('surnom absent de la carte');
+  if (!(await page.locator('.task b', {hasText: 'Gaston'}).count()) && !(await page.locator('.card .nick', {hasText: 'Le grand monstera'}).count())) throw new Error('nom réel absent');
+});
+await step('Photo principale choisie, conservée après une nouvelle photo du mois', async () => {
+  await openPlant('Gaston');
+  await page.click('#chgMain'); await page.waitForTimeout(800);
+  const n = await page.locator('#pmGrid [data-pm]').count();
+  if (n < 4) throw new Error(n + ' photos proposées');
+  await shot(page, '05c-photo-principale');
+  const pick = await page.locator('#pmGrid [data-pm][aria-pressed=false]').last().getAttribute('data-pm');
+  await page.click(`#pmGrid [data-pm="${pick}"]`); await page.waitForTimeout(600);
+  let m = await page.evaluate(() => window.__store.plants.get('m'));
+  if (m.photoId !== pick || !m.photoPinned) throw new Error('photo principale : ' + m.photoId + ' ' + m.photoPinned);
+  if (await page.locator('#ovPlant.on').count() !== 1) throw new Error('retour à la fiche');
+  await page.evaluate(() => { window.onBack(); openMonth('m'); });
+  await page.setInputFiles('#mFile', {name: 'mois.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(imgs[3].split(',')[1], 'base64')});
+  await page.waitForTimeout(400); await page.click('#mSave'); await page.waitForTimeout(800);
+  m = await page.evaluate(() => window.__store.plants.get('m'));
+  if (m.photoId !== pick) throw new Error('la photo du mois a remplacé la photo principale choisie');
 });
 await step('Planning envoyé aux rappels Android', async () => {
   const s = JSON.parse(await page.evaluate(() => window.__schedule || '[]'));
   if (s.length !== 4) throw new Error(s.length + ' plantes dans le planning');
+});
+await step('Personnalisation : thèmes, couleurs, mode sombre, affichage', async () => {
+  await page.click('#setBtn'); await page.waitForTimeout(400);
+  await page.click('[data-ui=theme][data-v=ocean]'); await page.click('[data-ui=accent][data-v=corail]');
+  const v = await page.evaluate(() => [getComputedStyle(document.documentElement).getPropertyValue('--leaf').trim(), getComputedStyle(document.documentElement).getPropertyValue('--sun').trim()]);
+  if (v[0] !== '#134e6f' || v[1] !== '#ff8a65') throw new Error('couleurs : ' + v);
+  await page.locator('#sPerso').scrollIntoViewIfNeeded(); await shot(page, '16-personnalisation');
+  await page.click('[data-ui=mode][data-v=dark]');
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  if (bg !== 'rgb(20, 36, 48)') throw new Error('mode sombre : ' + bg);
+  await page.click('[data-ui=lay][data-v=liste]');
+  await page.evaluate(() => window.onBack()); await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(300);
+  await shot(page, '17-theme-sombre');
+  await page.locator('#grid').scrollIntoViewIfNeeded(); await shot(page, '17b-liste-sombre');
+  await page.reload(); await page.waitForTimeout(1500);
+  const kept = await page.evaluate(() => [getComputedStyle(document.documentElement).getPropertyValue('--leaf').trim(), document.body.classList.contains('lay-liste')]);
+  if (kept[0] !== '#10384f' || !kept[1]) throw new Error('réglages non conservés : ' + kept);
+  await page.click('#setBtn'); await page.waitForTimeout(300);
+  await page.click('[data-ui=theme][data-v=sakura]'); await page.click('[data-ui=mode][data-v=light]'); await page.click('[data-ui=lay][data-v=grille]');
+  await page.evaluate(() => window.onBack()); await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(300);
+  await shot(page, '17c-theme-sakura');
+  await page.click('#setBtn'); await page.waitForTimeout(300); await page.click('#uReset');
+  await page.evaluate(() => window.onBack());
+  if (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--leaf').trim()) !== '#1d5236') throw new Error('retour à l\'affichage d\'origine');
+});
+const drag = async (from, to, hold = 650) => {
+  await from.evaluate(e => e.scrollIntoView({block: 'center'})); await page.waitForTimeout(200);
+  const a = await from.boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + Math.min(a.height / 2, 30)); await page.mouse.down(); await page.waitForTimeout(hold);
+  const b = await to.boundingBox();
+  const tx = b.x + b.width / 2, ty = b.y + b.height / 2;
+  for (let i = 1; i <= 12; i++) { await page.mouse.move(a.x + a.width / 2 + (tx - a.x - a.width / 2) * i / 12, a.y + 30 + (ty - a.y - 30) * i / 12); await page.waitForTimeout(30); }
+  return async () => { await page.mouse.up(); await page.waitForTimeout(400); };
+};
+await step('Accueil réorganisable : appui long sur un titre puis déplacement', async () => {
+  await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(300);
+  const order0 = await page.evaluate(() => [...document.querySelectorAll('#home>section')].map(s => s.dataset.sec));
+  if (order0.join() !== 'day,todo,plants') throw new Error('ordre initial ' + order0);
+  const up = await drag(page.locator('#todoS h2'), page.locator('#dayS'));
+  await shot(page, '18-reorganiser-accueil');
+  await up();
+  await page.click('#reDone'); await page.waitForTimeout(300);
+  const o = await page.evaluate(() => JSON.parse(localStorage.getItem('ui')).home);
+  if (o.join() !== 'todo,day,plants') throw new Error('ordre enregistré : ' + o);
+  await page.reload(); await page.waitForTimeout(1500);
+  const o2 = await page.evaluate(() => [...document.querySelectorAll('#home>section')].map(s => s.dataset.sec));
+  if (o2.join() !== 'todo,day,plants') throw new Error('ordre perdu après redémarrage : ' + o2);
+  await shot(page, '18b-accueil-reorganise');
+});
+await step('Plantes : appui long sur une carte pour changer sa place', async () => {
+  const names = await page.locator('#grid .card h3').allTextContents();
+  const last = names[names.length - 1];
+  const up = await drag(page.locator('#grid .card').last(), page.locator('#grid .card').first());
+  await up();
+  const after = await page.locator('#grid .card h3').allTextContents();
+  if (after[0] !== last) throw new Error('ordre : ' + after.join(', '));
+  if (await page.inputValue('#sortF') !== 'perso') throw new Error('tri pas passé à « Mon ordre »');
+  if (await page.locator('#ovPlant.on').count()) throw new Error('la fiche s\'est ouverte après le déplacement');
+  await page.reload(); await page.waitForTimeout(1500);
+  if ((await page.locator('#grid .card h3').allTextContents())[0] !== last) throw new Error('ordre des plantes perdu');
+  // remettre l'ordre de l'accueil par défaut pour la suite
+  await page.evaluate(() => { const u = JSON.parse(localStorage.getItem('ui')); u.home = ['day', 'todo', 'plants']; localStorage.setItem('ui', JSON.stringify(u)); });
 });
 await browser.close();
 
