@@ -624,7 +624,7 @@ const DCAT=DISCOVER.CAT,DALL=DISCOVER.D;
 const dayN=()=>Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000);
 function seeded(arr,seed){const a=arr.slice();let s=seed%2147483647||1;for(let i=a.length-1;i>0;i--){s=s*16807%2147483647;const j=s%(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
 const dItems=()=>{const m=new Date().getMonth()+1;return DALL.filter(d=>d[0]!=='mois'||d[3]===m)};
-function dCard(d,extra=''){const c=DCAT[d[0]];return `<article class="dcard" style="--c:${c[1]}"><span class="dk">${c[2]} ${esc(c[0])}</span><h3>${esc(d[1])}</h3><p>${esc(d[2])}</p>${extra}</article>`}
+function dCard(d,extra=''){const c=DCAT[d[0]];return `<article class="dcard" style="--c:${c[1]};--c2:${c[1]}66;--c3:${c[1]}38"><span class="dk">${c[2]} ${esc(c[0])}</span><h3>${esc(d[1])}</h3><p>${esc(d[2])}</p>${extra}</article>`}
 let dayOff=0;
 function renderDay(){
   const pool=seeded(DALL.filter(d=>d[0]!=='mois'),20261213);
@@ -637,7 +637,7 @@ let xCat='tout';
 function openDisc(cat){xCat=cat;renderDisc();show('#ovDisc');$('#ovDisc .sbody').scrollTop=0}
 function renderDisc(){
   const cats=[['tout','Tout','#2b6e45','🌿'],['news','Actualités','#1769aa','📰'],...Object.entries(DCAT).map(([k,v])=>[k,v[0],v[1],v[2]])];
-  $('#xChips').innerHTML=cats.map(([k,l,c,e])=>`<button type="button" data-cat="${k}" style="--c:${c}" aria-pressed="${xCat===k}">${e} ${esc(l)}</button>`).join('');
+  $('#xChips').innerHTML=cats.map(([k,l,c,e])=>`<button type="button" data-cat="${k}" style="--c:${c};--c3:${c}2e" aria-pressed="${xCat===k}">${e} ${esc(l)}</button>`).join('');
   $('#xTitle').textContent=xCat==='news'?'Actualités du monde végétal':'Découvertes';
   if(xCat==='news'){renderNews();return}
   const list=xCat==='tout'?seeded(dItems(),dayN()):dItems().filter(d=>d[0]===xCat);
