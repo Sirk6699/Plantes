@@ -151,20 +151,31 @@ await step('Fiche plante : ajouter plusieurs photos', async () => {
   if (after !== before + 3) throw new Error(`${before} → ${after} photos`);
   await shot(page, '07-photos');
 });
-await step('Diagnostic santé avec photos et Pl@ntNet', async () => {
-  await page.click('[data-act=diag]'); await page.waitForTimeout(300);
+await step('Reconnaissance avec toutes les photos de la plante', async () => {
+  await page.click('#reidB');
+  await page.locator('#reidBox .cand').first().waitFor({timeout: 5000});
+  const c = await page.evaluate(() => [window.__lastKind, window.__lastCount]);
+  if (c[0] !== 'all' || c[1] < 4) throw new Error('photos envoyées : ' + c[1]);
+  await shot(page, '07a-reconnaissance-toutes-photos');
+});
+await step('Diagnostic santé avec toutes les photos et Pl@ntNet', async () => {
+  await page.click('[data-act=diag]');
+  await page.waitForFunction(() => document.querySelectorAll('#dStrip img').length >= 4, null, {timeout: 5000});
   await page.setInputFiles('#dFile', [{name: 'tache.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(imgs[0].split(',')[1], 'base64')}, {name: 'dessous.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(imgs[1].split(',')[1], 'base64')}]);
   await page.waitForTimeout(600);
   await page.locator('#dChecks label', {hasText: 'Petites bêtes'}).click();
   await page.click('#dRun');
   await page.getByText('Pucerons').waitFor({timeout: 4000});
-  if (await page.evaluate(() => window.__lastKind) !== 'diseases') throw new Error('pas d\'appel au diagnostic Pl@ntNet');
+  const c = await page.evaluate(() => [window.__lastKind, window.__lastCount]);
+  if (c[0] !== 'diseases') throw new Error('pas d\'appel au diagnostic Pl@ntNet');
+  if (c[1] !== 5) throw new Error('photos analysées : ' + c[1] + ' au lieu de 5');
   await shot(page, '07b-diagnostic');
   await page.click('#dSave'); await page.waitForTimeout(1000);
   const n = await page.evaluate(() => [...window.__store.logs.values()].filter(l => l.type === 'diagnostic').length);
   if (n !== 1) throw new Error('diagnostic non enregistré');
+  const neu = await page.evaluate(() => [...window.__store.logs.values()].find(l => l.type === 'diagnostic').photoIds.length);
+  if (neu !== 2) throw new Error('nouvelles photos enregistrées : ' + neu);
   await shot(page, '07c-apres-diagnostic');
-  await page.evaluate(() => window.onBack());
 });
 await step('Retour Android ferme la fiche', async () => {
   const r = await page.evaluate(() => window.onBack());

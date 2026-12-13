@@ -136,7 +136,8 @@ function renderPlant(){
     <form id="tipF" class="row2" style="align-items:end"><label>Ajouter une astuce<input type="text" id="tipT" placeholder="ex. Elle aime la douche une fois par mois"></label><button class="ghost" type="submit">Ajouter</button></form>`;
   }else{
     const ph=pl.filter(l=>l.photoId);
-    inner=`<label class="pick small" for="gFile">${ic('pics')}Ajouter des photos</label>`+(ph.length?`<div class="photos">${ph.map(l=>`<figure>${pimg(l.photoId,'Photo du '+fmt(l.at))}<figcaption>${fmt(l.at)}${l.analysis?.etat?' · '+esc(l.analysis.etat):''}</figcaption>${l.photoId===p.photoId?'<div class="note">Photo principale</div>':`<button class="mini" data-main="${esc(l.photoId)}">Mettre en principale</button>`}</figure>`).join('')}</div>`:'<div class="empty">Aucune photo pour l\'instant.</div>');
+    const nph=plantPhotoIds(p).length;
+    inner=`<label class="pick small" for="gFile">${ic('pics')}Ajouter des photos</label>`+(nph?`<button class="pick small alt" id="reidB" type="button">${ic('sprout')}Reconnaître l'espèce avec ${nph>1?(nph>MAXPL?`les ${MAXPL} photos les plus récentes`:`les ${nph} photos`):'la photo'}</button><div id="reidBox"></div>`:'')+(ph.length?`<div class="photos">${ph.map(l=>`<figure>${pimg(l.photoId,'Photo du '+fmt(l.at))}<figcaption>${fmt(l.at)}${l.analysis?.etat?' · '+esc(l.analysis.etat):''}</figcaption>${l.photoId===p.photoId?'<div class="note">Photo principale</div>':`<button class="mini" data-main="${esc(l.photoId)}">Mettre en principale</button>`}</figure>`).join('')}</div>`:'<div class="empty">Aucune photo pour l\'instant.</div>');
   }
   $('#pBody').innerHTML=`<div class="hero"><div class="pic">${pimg(p.photoId,p.name)}</div>
     <div style="display:grid;gap:10px;align-content:start"><div class="sp" style="font-size:17px">${esc(p.species||'Espèce inconnue')}${p.commonName?' · '+esc(p.commonName):''}</div>${originOf(p)?`<div class="opays big">${flag(originOf(p))}Originaire de : ${esc(originOf(p).pays)}</div>`:''}
@@ -186,6 +187,28 @@ async function shrink(file,max=1024,q=.8){
 async function savePhoto(dataUrl,plantId){
   const ref=await fs.collection('photos').add({data:dataUrl,plantId:plantId||'',at:Date.now()});
   photoCache[ref.id]=dataUrl;return ref.id;
+}
+async function photoData(id){
+  const c=photoCache[id];
+  if(typeof c==='string')return c;
+  if(c&&c.then){await c;return typeof photoCache[id]==='string'?photoCache[id]:''}
+  if(!fs)return '';
+  const v=await fs.collection('photos').doc(id).get().then(s=>s.exists?s.data().data:'').catch(()=>'');
+  photoCache[id]=v;return v;
+}
+/* toutes les photos d'une plante, des plus récentes aux plus anciennes */
+function plantPhotoIds(p){
+  const ids=[];
+  for(const l of logs.filter(l=>l.plantId===p.id).sort((a,b)=>b.at-a.at))
+    for(const id of (l.photoIds&&l.photoIds.length?l.photoIds:[l.photoId]))if(id&&!ids.includes(id))ids.push(id);
+  if(p.photoId&&!ids.includes(p.photoId))ids.push(p.photoId);
+  return ids;
+}
+const MAXPL=5; // Pl@ntNet accepte au plus 5 images d'une même plante par analyse
+async function plantPhotos(p){
+  const out=[];
+  for(const id of plantPhotoIds(p)){if(out.length>=MAXPL)break;const d=await photoData(id);if(d)out.push({d,id})}
+  return out;
 }
 
 /* ---------- reconnaissance Pl@ntNet ---------- */
@@ -347,28 +370,38 @@ $('#gFile').addEventListener('change',async e=>{
 });
 
 /* ---------- diagnostic de santé ---------- */
-let dPlant=null,dPhotos=[],dRes=null;
+let dPlant=null,dPhotos=[],dRes=null,dTotal=0;
+function dStripUpd(){
+  strip(dPhotos.map(x=>x.d),'#dStrip');
+  const n=dPhotos.length,old=dPhotos.filter(x=>x.id).length,neu=n-old;
+  $('#dInfo').textContent=!n?'Aucune photo pour l\'instant.':
+    `${n} photo${n>1?'s':''} analysée${n>1?'s':''} ensemble`+(old?` : ${old} déjà enregistrée${old>1?'s':''}`:'')+(neu?`${old?' et':' :'} ${neu} nouvelle${neu>1?'s':''}`:'')+'.'+
+    (dTotal>old&&n>=MAXPL?` Pl@ntNet accepte ${MAXPL} photos par analyse : les plus récentes sont utilisées.`:'');
+}
 function openDiag(id){
   dPlant=plants.find(p=>p.id===id);if(!dPlant)return;
   dPhotos=[];dRes=null;$('#dTitle').textContent='Diagnostic · '+dPlant.name;$('#dStrip').innerHTML='';$('#dAi').innerHTML='';$('#dFile').value='';
+  const pid=dPlant.id,total=plantPhotoIds(dPlant).length;
+  $('#dInfo').innerHTML=total?'<span class="spin"></span>Chargement des photos de la plante…':'';
+  plantPhotos(dPlant).then(ph=>{if(!dPlant||dPlant.id!==pid)return;dPhotos=[...dPhotos.filter(x=>!x.id),...ph].slice(0,MAXPL);dTotal=total;dStripUpd()});
   $('#dChecks').innerHTML=SYMPT.map(([k,l])=>`<label><input type="checkbox" value="${k}">${esc(l)}</label>`).join('');
   $('#dSave').disabled=true;$('#ovPlant').classList.remove('on');show('#ovDiag');
 }
 $('#dFile').addEventListener('change',async e=>{
-  for(const f of [...e.target.files]){if(dPhotos.length>=5)break;try{dPhotos.push(await shrink(f))}catch{}}
-  e.target.value='';strip(dPhotos,'#dStrip');dRes=null;$('#dSave').disabled=true;
+  const neu=[];for(const f of [...e.target.files].slice(0,MAXPL)){try{neu.push({d:await shrink(f)})}catch{}}
+  e.target.value='';dPhotos=[...neu,...dPhotos.filter(x=>!x.id),...dPhotos.filter(x=>x.id)].slice(0,MAXPL);dStripUpd();dRes=null;$('#dSave').disabled=true;
 });
-$('#dStrip').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;dPhotos.splice(+b.dataset.rm,1);strip(dPhotos,'#dStrip')});
+$('#dStrip').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;dPhotos.splice(+b.dataset.rm,1);dStripUpd()});
 $('#dRun').addEventListener('click',async()=>{
   if(!dPlant)return;
   const a=assess('#dChecks');
   if(dPhotos.length&&cfg.key){
     $('#dAi').innerHTML='<div class="ai"><div><span class="spin"></span>Analyse des photos par Pl@ntNet…</div></div>';
     try{
-      const r=await identify(dPhotos,'diseases');
+      const r=await identify(dPhotos.map(x=>x.d),'diseases');
       a.maladies=(r.results||[]).filter(x=>(x.score||0)>=.1).slice(0,3).map(x=>({nom:String(x.description||x.name||'?'),code:String(x.name||''),score:+x.score||0}));
       if(a.maladies.some(m=>m.score>=.3)){a.niveau=Math.max(a.niveau,1);if(a.niveau===1)a.etat='À surveiller';a.besoins.unshift('Pl@ntNet a repéré un problème possible sur les photos : isolez la plante des autres et surveillez son évolution.')}
-      a.ia=a.maladies.length?'Résultat Pl@ntNet à confirmer : la détection de maladies ne couvre qu\'une partie des plantes.':'Pl@ntNet n\'a détecté aucune maladie connue sur les photos.';
+      a.ia=`Analyse de ${dPhotos.length} photo${dPhotos.length>1?'s':''} ensemble. `+(a.maladies.length?'Résultat Pl@ntNet à confirmer : la détection de maladies ne couvre qu\'une partie des plantes.':'Pl@ntNet n\'a détecté aucune maladie connue sur les photos.');
     }catch(err){a.ia=err.message==='quota'?'Quota Pl@ntNet atteint pour aujourd\'hui : bilan basé sur vos observations.':err.message==='cle'?'Le diagnostic photo de Pl@ntNet n\'est pas disponible avec votre clé : bilan basé sur vos observations.':'Analyse photo impossible pour le moment : bilan basé sur vos observations.'}
   }else if(!dPhotos.length)a.ia='Ajoutez des photos des parties abîmées pour une analyse par Pl@ntNet.';
   dRes=a;$('#dAi').innerHTML=checkHtml(a,Date.now());$('#dSave').disabled=false;
@@ -378,14 +411,35 @@ $('#dSave').addEventListener('click',async e=>{
   if(!dPlant||!dRes||!fs)return;
   const b=e.currentTarget;b.disabled=true;b.textContent='Enregistrement…';
   try{
-    const ids=[];for(const d of dPhotos)ids.push(await savePhoto(d,dPlant.id));
+    const ids=[],neuIds=[];for(const x of dPhotos){if(x.id)ids.push(x.id);else{const id=await savePhoto(x.d,dPlant.id);ids.push(id);neuIds.push(id)}}
     const now=Date.now();
-    await fs.collection('logs').add({plantId:dPlant.id,type:'diagnostic',at:now,byName:who(),photoId:ids[0]||'',photoIds:ids,analysis:dRes,note:dRes.observations||''});
-    for(const [i,id] of ids.slice(1).entries())await fs.collection('logs').add({plantId:dPlant.id,type:'galerie',at:now-1-i,byName:who(),photoId:id,note:'Diagnostic'});
+    await fs.collection('logs').add({plantId:dPlant.id,type:'diagnostic',at:now,byName:who(),photoId:neuIds[0]||'',photoIds:neuIds,analysedIds:ids,analysis:dRes,note:dRes.observations||''});
+    for(const [i,id] of neuIds.slice(1).entries())await fs.collection('logs').add({plantId:dPlant.id,type:'galerie',at:now-1-i,byName:who(),photoId:id,note:'Diagnostic'});
     const id=dPlant.id;closeAll();toast('Diagnostic enregistré.');openId=id;tab='suivi';show('#ovPlant');renderPlant();
   }catch{toast('Échec de l\'enregistrement, réessayez.')}
   finally{b.disabled=false;b.textContent='Enregistrer le diagnostic'}
 });
+
+/* ---------- ré-identification avec toutes les photos ---------- */
+let reidRes=[];
+async function reidentify(p){
+  const box=$('#reidBox');if(!box)return;
+  if(!cfg.key){box.innerHTML='<div class="ai">Ajoutez votre clé Pl@ntNet dans les réglages pour la reconnaissance.</div>';return}
+  box.innerHTML='<div class="ai"><div><span class="spin"></span>Chargement des photos…</div></div>';
+  const ph=await plantPhotos(p);
+  if(!ph.length){box.innerHTML='<div class="ai">Aucune photo disponible.</div>';return}
+  box.innerHTML=`<div class="ai"><div><span class="spin"></span>Reconnaissance avec ${ph.length} photo${ph.length>1?'s':''} ensemble…</div></div>`;
+  try{
+    const res=await identify(ph.map(x=>x.d));
+    reidRes=(res.results||[]).slice(0,4);
+    const b=$('#reidBox');if(!b)return;
+    if(!reidRes.length){b.innerHTML='<div class="ai">Pl@ntNet n\'a pas reconnu la plante sur ces photos.</div>';return}
+    b.innerHTML=`<div class="ai"><b>Espèces possibles (${ph.length} photo${ph.length>1?'s':''} analysée${ph.length>1?'s':''} ensemble)</b><div class="note">Touchez la bonne pour mettre la fiche à jour.</div><div class="cands">${reidRes.map((r,i)=>{const sp=r.species||{};return `<button type="button" class="cand" data-reid="${i}" aria-pressed="${sp.scientificNameWithoutAuthor===p.species}"><span><b>${esc((sp.commonNames||[])[0]||sp.scientificNameWithoutAuthor)}</b><br><span class="sp">${esc(sp.scientificNameWithoutAuthor)}</span></span><span class="pct">${Math.round((r.score||0)*100)} %</span></button>`}).join('')}</div></div>`;
+  }catch(err){
+    const m={cle:'La clé Pl@ntNet est refusée. Vérifiez-la dans les réglages.',quota:'Le quota Pl@ntNet du jour est atteint, réessayez demain.',natif:'La reconnaissance ne marche que dans l\'app Android.'}[err.message]||'La reconnaissance a échoué (connexion ?).';
+    const b=$('#reidBox');if(b)b.innerHTML=`<div class="ai">${m}</div>`;
+  }
+}
 
 /* ---------- fiche ---------- */
 $('#pBody').addEventListener('click',async e=>{
@@ -393,6 +447,9 @@ $('#pBody').addEventListener('click',async e=>{
   const p=plants.find(x=>x.id===openId);if(!p)return;
   if(t.dataset.tab){tab=t.dataset.tab;renderPlant();return}
   if(t.dataset.act==='diag'){openDiag(p.id);return}
+  if(t.id==='reidB'){reidentify(p);return}
+  if(t.dataset.reid!=null){const r=reidRes[+t.dataset.reid];if(!r)return;const sp=r.species||{},sci=sp.scientificNameWithoutAuthor||'',fam=sp.family?.scientificNameWithoutAuthor||'';
+    try{await fs.collection('plants').doc(p.id).update({species:sci,commonName:(sp.commonNames||[])[0]||'',family:fam});toast('Espèce mise à jour : '+sci)}catch{toast('Échec, réessayez.')}return}
   if(t.dataset.main){try{await fs.collection('plants').doc(p.id).update({photoId:t.dataset.main});toast('Photo principale changée.')}catch{toast('Échec, réessayez.')}return}
   if(t.dataset.act){quick(p.id,t.dataset.act);return}
   if(t.dataset.deltip!=null){const my=[...(p.myTips||[])];my.splice(+t.dataset.deltip,1);try{await fs.collection('plants').doc(p.id).update({myTips:my})}catch{toast('Échec, réessayez.')}return}
