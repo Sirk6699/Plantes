@@ -511,6 +511,81 @@ function closeAll(){document.querySelectorAll('.ov.on').forEach(o=>o.classList.r
 window.onBack=()=>{if(document.querySelector('.ov.on')){closeAll();return true}return false};
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeAll));
 document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)closeAll()}));
+/* ---------- découvertes et actualités ---------- */
+const DCAT=DISCOVER.CAT,DALL=DISCOVER.D;
+const dayN=()=>Math.floor((Date.now()-new Date().getTimezoneOffset()*60000)/86400000);
+function seeded(arr,seed){const a=arr.slice();let s=seed%2147483647||1;for(let i=a.length-1;i>0;i--){s=s*16807%2147483647;const j=s%(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+const dItems=()=>{const m=new Date().getMonth()+1;return DALL.filter(d=>d[0]!=='mois'||d[3]===m)};
+function dCard(d,extra=''){const c=DCAT[d[0]];return `<article class="dcard" style="--c:${c[1]}"><span class="dk">${c[2]} ${esc(c[0])}</span><h3>${esc(d[1])}</h3><p>${esc(d[2])}</p>${extra}</article>`}
+let dayOff=0;
+function renderDay(){
+  const pool=seeded(DALL.filter(d=>d[0]!=='mois'),20261213);
+  const d=pool[(dayN()+dayOff)%pool.length];
+  $('#dayCard').innerHTML=dCard(d,`<div class="row"><button class="ghost" type="button" id="dayNext">Une autre !</button><button class="ghost" type="button" id="dayMore">Toutes les découvertes</button></div>`);
+  $('#dayS').classList.remove('hidden');
+}
+$('#dayCard').addEventListener('click',e=>{if(e.target.id==='dayNext'){dayOff++;renderDay()}else if(e.target.id==='dayMore')openDisc('tout')});
+let xCat='tout';
+function openDisc(cat){xCat=cat;renderDisc();show('#ovDisc');$('#ovDisc .sbody').scrollTop=0}
+function renderDisc(){
+  const cats=[['tout','Tout','#2b6e45','🌿'],['news','Actualités','#1769aa','📰'],...Object.entries(DCAT).map(([k,v])=>[k,v[0],v[1],v[2]])];
+  $('#xChips').innerHTML=cats.map(([k,l,c,e])=>`<button type="button" data-cat="${k}" style="--c:${c}" aria-pressed="${xCat===k}">${e} ${esc(l)}</button>`).join('');
+  $('#xTitle').textContent=xCat==='news'?'Actualités du monde végétal':'Découvertes';
+  if(xCat==='news'){renderNews();return}
+  const list=xCat==='tout'?seeded(dItems(),dayN()):dItems().filter(d=>d[0]===xCat);
+  const m=xCat==='tout'?DALL.find(d=>d[0]==='mois'&&d[3]===new Date().getMonth()+1):null;
+  $('#xList').innerHTML=(m?dCard(m):'')+list.filter(d=>d!==m).map(d=>dCard(d)).join('')+`<div class="note">${dItems().length} découvertes dans l'app, présentées dans un ordre différent chaque jour.</div>`;
+}
+$('#xChips').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(!b)return;xCat=b.dataset.cat;renderDisc();$('#ovDisc .sbody').scrollTop=0});
+$('#discBtn').addEventListener('click',()=>{closeAll();openDisc('tout')});
+$('#newsBtn').addEventListener('click',()=>{closeAll();openDisc('news')});
+
+const FEEDS=[
+  ['https://news.google.com/rss/search?q=plantes+d%27int%C3%A9rieur+OR+botanique+OR+jardinage&hl=fr&gl=FR&ceid=FR:fr','',false],
+  ['https://www.jardiner-malin.fr/feed','Jardiner Malin',false],
+  ['https://www.sciencesetavenir.fr/nature-environnement/rss.xml','Sciences et Avenir',true]
+];
+const PLANT_RE=/plante|arbre|fleur|botani|forêt|foret|végét|veget|graine|jardin|feuille|champignon|semence|orchid|cactus|pollinis/i;
+const pendingFeed={};
+window.__feedDone=(id,json)=>{const cb=pendingFeed[id];delete pendingFeed[id];if(cb)cb(JSON.parse(json))};
+function fetchFeed(url){return new Promise(ok=>{
+  if(!NATIVE||!Android.fetchFeed)return ok('');
+  const id='f'+Date.now()+Math.random().toString(36).slice(2,6);
+  pendingFeed[id]=r=>ok(r.status===200?r.body:'');
+  Android.fetchFeed(id,url);
+  setTimeout(()=>{if(pendingFeed[id]){delete pendingFeed[id];ok('')}},30000);
+})}
+function parseFeed(xml,src,filter){
+  if(!xml)return [];
+  const doc=new DOMParser().parseFromString(xml,'text/xml');
+  return [...doc.querySelectorAll('item')].map(it=>{
+    const g=t=>(it.getElementsByTagName(t)[0]?.textContent||'').trim();
+    let title=g('title'),source=g('source')||src;
+    if(source&&title.endsWith(' - '+source))title=title.slice(0,-(source.length+3));
+    const desc=g('description').replace(/<[^>]*>/g,' ');
+    return {title,link:g('link'),at:Date.parse(g('pubDate'))||0,source,txt:desc};
+  }).filter(n=>n.title&&/^https:\/\//.test(n.link)&&(!filter||PLANT_RE.test(n.title+' '+n.txt)));
+}
+let newsLoading=false;
+async function loadNews(force){
+  try{const c=JSON.parse(localStorage.getItem('news')||'null');if(!force&&c&&Date.now()-c.at<3*3600e3&&c.items.length)return c.items}catch{}
+  const res=await Promise.all(FEEDS.map(([u,s,f])=>fetchFeed(u).then(x=>parseFeed(x,s,f)).catch(()=>[])));
+  const seen=new Set(),items=[];
+  for(const n of res.flat().sort((a,b)=>b.at-a.at)){const k=n.title.toLowerCase().slice(0,60);if(seen.has(k))continue;seen.add(k);items.push(n);if(items.length>=60)break}
+  if(items.length)try{localStorage.setItem('news',JSON.stringify({at:Date.now(),items}))}catch{}
+  return items;
+}
+async function renderNews(force){
+  if(newsLoading)return;newsLoading=true;
+  $('#xList').innerHTML='<div class="empty"><span class="spin"></span>Chargement des actualités…</div>';
+  const items=await loadNews(force);newsLoading=false;
+  if(xCat!=='news')return;
+  const head=`<div class="row" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="note">Sources : Google Actualités, Jardiner Malin, Sciences et Avenir.</div><button class="ghost" type="button" id="newsRe">Actualiser</button></div>`;
+  $('#xList').innerHTML=head+(items.length?items.map(n=>`<a class="news" href="${esc(n.link)}" target="_blank" rel="noopener"><b>${esc(n.title)}</b><small>${esc(n.source||'')}${n.at?' · '+fmt(n.at):''}</small></a>`).join(''):`<div class="empty">${NATIVE?'Impossible de charger les actualités. Vérifiez la connexion internet puis touchez Actualiser.':'Les actualités ne s\'affichent que dans l\'app Android.'}</div>`);
+}
+$('#xList').addEventListener('click',e=>{if(e.target.id==='newsRe')renderNews(true)});
+renderDay();
+
 $('#homeBtn').addEventListener('click',()=>{closeAll();window.scrollTo({top:0,behavior:'smooth'})});
 $('#setBtn').addEventListener('click',openSettings);
 $('#grid').addEventListener('click',e=>{const c=e.target.closest('[data-open]');if(!c)return;openId=c.dataset.open;tab='suivi';show('#ovPlant');renderPlant()});

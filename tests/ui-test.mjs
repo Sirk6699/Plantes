@@ -68,6 +68,14 @@ async function open(configured, authFail) {
         const body = kind === 'diseases' ? {results: [{name: 'APHISP', score: .62, description: 'Pucerons (Aphis sp.)'}, {name: 'TETRUR', score: .12, description: 'Araignée rouge (Tetranychus urticae)'}]} : plantnet;
         setTimeout(() => window.__identifyDone(id, JSON.stringify({status: 200, body: JSON.stringify(body)})), 800); },
       saveSchedule: (j) => { window.__schedule = j; },
+      fetchFeed: (id, url) => { (window.__feeds = window.__feeds || []).push(url);
+        const host = new URL(url).host, now = new Date().toUTCString();
+        const items = host === 'news.google.com'
+          ? `<item><title>Les plantes d'intérieur stars de l'hiver - Le Parisien</title><link>https://news.google.com/rss/articles/a1</link><pubDate>${now}</pubDate><source url="https://www.leparisien.fr">Le Parisien</source></item><item><title>Une nouvelle orchidée découverte - Ouest-France</title><link>https://news.google.com/rss/articles/a2</link><pubDate>${now}</pubDate><source url="https://www.ouest-france.fr">Ouest-France</source></item>`
+          : host === 'www.jardiner-malin.fr'
+          ? `<item><title>Monstera : comment la bouturer</title><link>https://www.jardiner-malin.fr/monstera</link><pubDate>${now}</pubDate></item>`
+          : `<item><title>Les forêts tropicales stockent moins de carbone</title><link>https://www.sciencesetavenir.fr/a</link><pubDate>${now}</pubDate></item><item><title>Un nouveau record pour une fusée</title><link>https://www.sciencesetavenir.fr/b</link><pubDate>${now}</pubDate></item>`;
+        setTimeout(() => window.__feedDone(id, JSON.stringify({status: 200, body: `<?xml version="1.0"?><rss><channel><title>x</title>${items}</channel></rss>`})), 300); },
       version: () => 'test'
     };
   }, {seed, plantnet, configured, authFail});
@@ -199,6 +207,35 @@ await step('Toutes les photos des cartes sont chargées', async () => {
   const bad = await page.evaluate(() => [...document.querySelectorAll('.card img')].filter(i => !i.complete || !i.naturalWidth).length);
   if (bad) throw new Error(bad + ' photo(s) non affichée(s)');
   await shot(page, '10-cartes');
+});
+await step('Découverte du jour sur l\'accueil', async () => {
+  await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(300);
+  const a = await page.locator('#dayCard h3').textContent();
+  await shot(page, '11-decouverte-du-jour');
+  await page.click('#dayNext'); await page.waitForTimeout(200);
+  if (await page.locator('#dayCard h3').textContent() === a) throw new Error('« Une autre ! » ne change rien');
+});
+await step('Section Découvertes : contenu varié', async () => {
+  await page.click('#discBtn'); await page.waitForTimeout(400);
+  const n = await page.locator('#xList .dcard').count();
+  if (n < 100) throw new Error(n + ' découvertes seulement');
+  const cats = await page.locator('#xList .dk').evaluateAll(els => new Set(els.map(e => e.textContent)).size);
+  if (cats < 6) throw new Error(cats + ' catégories');
+  await shot(page, '12-decouvertes');
+  await page.click('[data-cat=record]'); await page.waitForTimeout(300);
+  const r = await page.locator('#xList .dcard').count();
+  if (r < 8 || r >= n) throw new Error('filtre Record : ' + r);
+  await shot(page, '13-records');
+});
+await step('Actualités du monde végétal', async () => {
+  await page.click('[data-cat=news]');
+  await page.locator('#xList .news').first().waitFor({timeout: 4000});
+  const titles = await page.locator('#xList .news b').allTextContents();
+  if (titles.length !== 4) throw new Error(titles.length + ' actualités : ' + titles.join(' | '));
+  if (titles.some(x => x.includes('fusée'))) throw new Error('article hors sujet non filtré');
+  if (titles.some(x => x.endsWith('Le Parisien'))) throw new Error('nom du journal resté dans le titre');
+  await shot(page, '14-actualites');
+  await page.evaluate(() => window.onBack());
 });
 await step('Planning envoyé aux rappels Android', async () => {
   const s = JSON.parse(await page.evaluate(() => window.__schedule || '[]'));

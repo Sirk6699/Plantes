@@ -217,6 +217,36 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        /** Lit un flux d'actualités (RSS) pour la section Découvertes. Seuls les sites prévus sont permis. */
+        @JavascriptInterface
+        public void fetchFeed(final String reqId, final String feedUrl) {
+            new Thread(() -> {
+                try {
+                    URL url = new URL(feedUrl);
+                    String h = url.getHost();
+                    if (!"https".equals(url.getProtocol()) || !(h.equals("news.google.com") || h.equals("www.jardiner-malin.fr") || h.equals("www.sciencesetavenir.fr")))
+                        throw new Exception("site non permis");
+                    HttpURLConnection c = (HttpURLConnection) url.openConnection();
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(20000);
+                    c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) NosPlantes");
+                    int code = c.getResponseCode();
+                    String body = code < 400 ? read(c.getInputStream()) : "";
+                    JSONObject wrap = new JSONObject();
+                    wrap.put("status", code);
+                    wrap.put("body", body);
+                    callJs("__feedDone", reqId, wrap.toString());
+                } catch (Exception e) {
+                    try {
+                        JSONObject wrap = new JSONObject();
+                        wrap.put("status", 0);
+                        wrap.put("body", "");
+                        callJs("__feedDone", reqId, wrap.toString());
+                    } catch (Exception ignored) {}
+                }
+            }).start();
+        }
+
         /** La page envoie le planning des soins pour les rappels quotidiens. */
         @JavascriptInterface
         public void saveSchedule(String json) {
