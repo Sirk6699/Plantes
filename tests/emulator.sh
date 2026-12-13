@@ -13,8 +13,10 @@ center_of() { # centre de l'élément dont le texte ou la description contient $
   python3 - "$1" <<'PY'
 import re,sys
 x=open('ui.xml',encoding='utf-8').read()
-for n in re.findall(r'<node [^>]*>',x):
-    if sys.argv[1] in n:
+t=sys.argv[1];ns=re.findall(r'<node [^>]*>',x)
+ex=[n for n in ns if f'text="{t}"' in n or f'content-desc="{t}"' in n]
+for n in ex+[n for n in ns if t in n]:
+    if True:
         m=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n)
         if m:
             a,b,c,d=map(int,m.groups());print((a+c)//2,(b+d)//2);break
