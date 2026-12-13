@@ -94,6 +94,7 @@ public class MainActivity extends Activity {
                 Intent gallery = new Intent(Intent.ACTION_GET_CONTENT);
                 gallery.addCategory(Intent.CATEGORY_OPENABLE);
                 gallery.setType("image/*");
+                if (p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) gallery.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 Intent chooser;
                 if (p.isCaptureEnabled() && camera != null) {
                     chooser = Intent.createChooser(camera, "Prendre une photo");
@@ -131,7 +132,11 @@ public class MainActivity extends Activity {
         if (req != REQ_FILE || pending == null) return;
         Uri[] result = null;
         if (res == RESULT_OK) {
-            if (data != null && data.getData() != null) result = new Uri[]{data.getData()};
+            if (data != null && data.getClipData() != null && data.getClipData().getItemCount() > 0) {
+                int n = data.getClipData().getItemCount();
+                result = new Uri[n];
+                for (int i = 0; i < n; i++) result[i] = data.getClipData().getItemAt(i).getUri();
+            } else if (data != null && data.getData() != null) result = new Uri[]{data.getData()};
             else if (cameraUri != null) result = new Uri[]{cameraUri};
         }
         pending.onReceiveValue(result);
@@ -154,26 +159,44 @@ public class MainActivity extends Activity {
 
     /** Fonctions appelées depuis la page. */
     public class Bridge {
-        /** Reconnaissance via l'API Pl@ntNet (appelée côté natif pour éviter les blocages CORS). */
+        /** Ancienne signature, gardée pour compatibilité : une image, identification de l'espèce. */
         @JavascriptInterface
         public void identify(final String reqId, final String base64Jpeg, final String apiKey) {
+            identifyMany(reqId, "all", "[\"" + base64Jpeg.replace("\n", "") + "\"]", apiKey);
+        }
+
+        /**
+         * Appel Pl@ntNet côté natif (évite les blocages CORS).
+         * kind : "all" pour reconnaître l'espèce, "diseases" pour le diagnostic de maladies.
+         * imagesJson : tableau JSON d'images JPEG en base64 (5 au maximum).
+         */
+        @JavascriptInterface
+        public void identifyMany(final String reqId, final String kind, final String imagesJson, final String apiKey) {
             new Thread(() -> {
                 try {
-                    byte[] img = Base64.decode(base64Jpeg, Base64.DEFAULT);
+                    org.json.JSONArray imgs = new org.json.JSONArray(imagesJson);
+                    String path = "diseases".equals(kind) ? "v2/diseases/identify" : "v2/identify/all";
                     String boundary = "----plantes" + System.currentTimeMillis();
-                    URL url = new URL("https://my-api.plantnet.org/v2/identify/all?include-related-images=false&no-reject=false&nb-results=5&lang=fr&api-key="
+                    URL url = new URL("https://my-api.plantnet.org/" + path + "?include-related-images=false&no-reject=false&nb-results=5&lang=fr&api-key="
                             + URLEncoder.encode(apiKey, "UTF-8"));
                     HttpURLConnection c = (HttpURLConnection) url.openConnection();
                     c.setConnectTimeout(20000);
-                    c.setReadTimeout(40000);
+                    c.setReadTimeout(60000);
                     c.setDoOutput(true);
                     c.setRequestMethod("POST");
                     c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
                     DataOutputStream out = new DataOutputStream(c.getOutputStream());
-                    out.writeBytes("--" + boundary + "\r\nContent-Disposition: form-data; name=\"organs\"\r\n\r\nauto\r\n");
-                    out.writeBytes("--" + boundary + "\r\nContent-Disposition: form-data; name=\"images\"; filename=\"plante.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n");
-                    out.write(img);
-                    out.writeBytes("\r\n--" + boundary + "--\r\n");
+                    int n = Math.min(5, imgs.length());
+                    for (int i = 0; i < n; i++) {
+                        out.writeBytes("--" + boundary + "\r\nContent-Disposition: form-data; name=\"organs\"\r\n\r\nauto\r\n");
+                    }
+                    for (int i = 0; i < n; i++) {
+                        byte[] img = Base64.decode(imgs.getString(i), Base64.DEFAULT);
+                        out.writeBytes("--" + boundary + "\r\nContent-Disposition: form-data; name=\"images\"; filename=\"plante" + i + ".jpg\"\r\nContent-Type: image/jpeg\r\n\r\n");
+                        out.write(img);
+                        out.writeBytes("\r\n");
+                    }
+                    out.writeBytes("--" + boundary + "--\r\n");
                     out.flush();
                     out.close();
                     int code = c.getResponseCode();

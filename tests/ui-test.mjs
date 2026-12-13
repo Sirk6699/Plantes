@@ -64,6 +64,9 @@ async function open(configured, authFail) {
     if (configured) localStorage.setItem('cfg', JSON.stringify({firebase: {apiKey: 'test', projectId: 'test'}, key: 'test', name: 'Sirk'}));
     window.Android = {
       identify: (id) => setTimeout(() => window.__identifyDone(id, JSON.stringify({status: 200, body: JSON.stringify(plantnet)})), 800),
+      identifyMany: (id, kind, imgs) => { window.__lastKind = kind; window.__lastCount = JSON.parse(imgs).length;
+        const body = kind === 'diseases' ? {results: [{name: 'APHISP', score: .62, description: 'Pucerons (Aphis sp.)'}, {name: 'TETRUR', score: .12, description: 'Araignée rouge (Tetranychus urticae)'}]} : plantnet;
+        setTimeout(() => window.__identifyDone(id, JSON.stringify({status: 200, body: JSON.stringify(body)})), 800); },
       saveSchedule: (j) => { window.__schedule = j; },
       version: () => 'test'
     };
@@ -115,6 +118,10 @@ await step('Accueil : tâches du jour et plantes', async () => {
 await step('Ajout en un geste : bouton photo et reconnaissance Pl@ntNet', async () => {
   await page.setInputFiles('#quickFile', {name: 'plante.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(imgs[3].split(',')[1], 'base64')});
   await page.locator('.cand').first().waitFor({timeout: 5000});
+  await page.setInputFiles('#aMore', {name: 'fleur.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(imgs[2].split(',')[1], 'base64')});
+  await page.waitForTimeout(1200);
+  if (await page.locator('#aStrip img').count() !== 2) throw new Error('la 2e photo n\'apparaît pas');
+  if (await page.evaluate(() => window.__lastCount) !== 2) throw new Error('la reconnaissance n\'a pas reçu les 2 photos');
   await page.fill('#fRoom', 'Bureau');
   if (await page.inputValue('#fSpecies') !== 'Monstera deliciosa') throw new Error('espèce non remplie');
   await page.locator('.cand').first().scrollIntoViewIfNeeded(); await shot(page, '03-ajout-reconnaissance');
@@ -135,12 +142,36 @@ await step('Fiche plante : astuces', async () => {
   await page.click('[data-tab=astuces]'); await page.fill('#tipT', 'Tourner le pot chaque dimanche.'); await page.click('#tipF button');
   await page.waitForTimeout(500); await page.locator('#ovPlant h3').first().scrollIntoViewIfNeeded(); await shot(page, '06-astuces');
 });
-await step('Fiche plante : photos', async () => { await page.click('[data-tab=photos]'); await page.waitForTimeout(400); await shot(page, '07-photos'); });
+await step('Fiche plante : ajouter plusieurs photos', async () => {
+  await page.click('[data-tab=photos]'); await page.waitForTimeout(300);
+  const before = await page.locator('#pBody .photos figure').count();
+  await page.setInputFiles('#gFile', [0, 1, 2].map(i => ({name: `p${i}.jpg`, mimeType: 'image/jpeg', buffer: Buffer.from(imgs[i].split(',')[1], 'base64')})));
+  await page.waitForTimeout(1500);
+  const after = await page.locator('#pBody .photos figure').count();
+  if (after !== before + 3) throw new Error(`${before} → ${after} photos`);
+  await shot(page, '07-photos');
+});
+await step('Diagnostic santé avec photos et Pl@ntNet', async () => {
+  await page.click('[data-act=diag]'); await page.waitForTimeout(300);
+  await page.setInputFiles('#dFile', [{name: 'tache.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(imgs[0].split(',')[1], 'base64')}, {name: 'dessous.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(imgs[1].split(',')[1], 'base64')}]);
+  await page.waitForTimeout(600);
+  await page.locator('#dChecks label', {hasText: 'Petites bêtes'}).click();
+  await page.click('#dRun');
+  await page.getByText('Pucerons').waitFor({timeout: 4000});
+  if (await page.evaluate(() => window.__lastKind) !== 'diseases') throw new Error('pas d\'appel au diagnostic Pl@ntNet');
+  await shot(page, '07b-diagnostic');
+  await page.click('#dSave'); await page.waitForTimeout(1000);
+  const n = await page.evaluate(() => [...window.__store.logs.values()].filter(l => l.type === 'diagnostic').length);
+  if (n !== 1) throw new Error('diagnostic non enregistré');
+  await shot(page, '07c-apres-diagnostic');
+  await page.evaluate(() => window.onBack());
+});
 await step('Retour Android ferme la fiche', async () => {
   const r = await page.evaluate(() => window.onBack());
   if (!r || await page.locator('#ovPlant.on').count()) throw new Error('fiche toujours ouverte');
 });
 await step('Photo du mois avec bilan', async () => {
+  await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(300);
   await page.locator('.task', {hasText: 'Pothos'}).locator('[data-task=photo]').click();
   await page.setInputFiles('#mFile', {name: 'mois.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(imgs[1].split(',')[1], 'base64')});
   await page.waitForTimeout(600);

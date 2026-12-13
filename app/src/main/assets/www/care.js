@@ -43,6 +43,33 @@ window.CARE = (() => {
     ['Ceropegia','Chaîne des cœurs',12,'Lumière vive indirecte.','Faible.','15 à 27 °C',OK,['Laissez sécher complètement la terre.','Les feuilles qui se rident signalent un manque d\'eau.','Les tiges se bouturent posées sur la terre.']],
     ['Senecio','Plante chapelet',14,'Lumière vive, un peu de soleil.','Faible.','15 à 27 °C',T,['Arrosez quand les perles commencent à se rider.','Utilisez un pot peu profond et un terreau drainant.','Des perles molles signalent trop d\'eau.']],
   ];
+
+  // Pays (ou région) d'origine par genre, avec les couleurs du drapeau.
+  const F={
+    mexique:['Mexique',['#006847','#ffffff','#ce1126']],
+    bresil:['Brésil',['#009b3a','#fedf00','#002776']],
+    colombie:['Colombie',['#fcd116','#003893','#ce1126']],
+    afsud:['Afrique du Sud',['#007a4d','#ffb612','#de3831','#002395']],
+    madagascar:['Madagascar',['#ffffff','#fc3d32','#007e3a']],
+    inde:['Inde',['#ff9933','#ffffff','#138808']],
+    chine:['Chine',['#de2910','#ffde00']],
+    philippines:['Philippines (Asie du Sud-Est)',['#0038a8','#ce1126','#fcd116','#ffffff']],
+    tanzanie:['Tanzanie (Afrique de l\'Est)',['#1eb53a','#fcd116','#000000','#00a3dd']],
+    nigeria:['Nigeria (Afrique de l\'Ouest)',['#008751','#ffffff','#008751']],
+    oman:['Oman (péninsule Arabique)',['#ffffff','#db161b','#008000']],
+    polynesie:['Polynésie française',['#ce1126','#ffffff','#ffce00','#ce1126']],
+    perou:['Pérou (Amérique du Sud)',['#d91023','#ffffff','#d91023']],
+    guatemala:['Guatemala (Amérique centrale)',['#4997d0','#ffffff','#4997d0']],
+    australie:['Australie (île Lord Howe)',['#012169','#ffffff','#e4002b']],
+    taiwan:['Taïwan',['#fe0000','#000095','#ffffff']],
+    europe:['Europe',['#003399','#ffcc00']]
+  };
+  const ORIG={monstera:'mexique',epipremnum:'polynesie',ficus:'inde',sansevieria:'nigeria',dracaena:'tanzanie',zamioculcas:'tanzanie',
+    spathiphyllum:'colombie',chlorophytum:'afsud',calathea:'bresil',goeppertia:'bresil',maranta:'bresil',philodendron:'bresil',aloe:'oman',
+    crassula:'afsud',echeveria:'mexique',haworthia:'afsud',cactaceae:'mexique',phalaenopsis:'philippines',anthurium:'colombie',strelitzia:'afsud',
+    pilea:'chine',peperomia:'perou',hoya:'chine',nephrolepis:'mexique',dypsis:'madagascar',chamaedorea:'guatemala',howea:'australie',
+    alocasia:'philippines',begonia:'bresil',syngonium:'mexique',aglaonema:'philippines',schefflera:'taiwan',tradescantia:'mexique',
+    ctenanthe:'bresil',asparagus:'afsud',hedera:'europe',ceropegia:'afsud',senecio:'afsud',thaumatophyllum:'bresil',rhaphidophora:'philippines'};
   const by = {};
   list.forEach(([g, nom, eau, lumiere, humidite, temperature, toxicite, astuces]) => {
     by[g.toLowerCase()] = {genre: g, nom, eau, lumiere, humidite, temperature, toxicite, astuces};
@@ -66,6 +93,11 @@ window.CARE = (() => {
       const words = String(species || '').toLowerCase().split(/\s+/);
       const g = by[words[0]] || (String(family || '').toLowerCase() === 'cactaceae' ? by.cactaceae : null);
       return g || null;
+    },
+    origin(species, family) {
+      const g = String(species || '').toLowerCase().split(/\s+/)[0];
+      const k = ORIG[g] || (String(family || '').toLowerCase() === 'cactaceae' ? ORIG.cactaceae : null);
+      return k ? {pays: F[k][0], couleurs: F[k][1]} : null;
     },
     generic, alertes
   };

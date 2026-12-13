@@ -4,10 +4,12 @@ const IC={
   drop:'<path d="M12 3s-6 6.5-6 11a6 6 0 0 0 12 0c0-4.5-6-11-6-11z"/>',
   cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/>',
   sprout:'<path d="M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 10c0-3 2.5-5 6-5 0 3.5-2.5 5-6 5z"/>',
-  pot:'<path d="M4 7h16v3H4zM5.5 10h13l-1.8 10H7.3z"/>'
+  pot:'<path d="M4 7h16v3H4zM5.5 10h13l-1.8 10H7.3z"/>',
+  pics:'<rect x="3" y="6" width="14" height="13" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v11"/><path d="m3 16 4-4 4 4 3-3 3 3"/>',
+  heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M8 12h2l1-2 2 4 1-2h2"/>'
 };
 const ic=k=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
-const DAY=864e5,TYPES={arrosage:'Arrosage',engrais:'Engrais',rempotage:'Rempotage',photo:'Photo du mois',note:'Note'};
+const DAY=864e5,TYPES={arrosage:'Arrosage',engrais:'Engrais',rempotage:'Rempotage',photo:'Photo du mois',galerie:'Photo',diagnostic:'Diagnostic',note:'Note'};
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NATIVE=typeof window.Android!=='undefined';
@@ -76,15 +78,17 @@ function render(){
   photos.forEach(([p,s])=>tasks.push({p,kind:'photo',txt:s.sinceP===null?'Première photo du mois':`Photo du mois : dernière ${ago(p.lastPhoto)}`,btn:'Photo',i:'cam',c:'ph'}));
   $('#todo').innerHTML=!plants.length?`<div class="empty cta"><label class="big" for="quickFile" aria-label="Ajouter une plante">${ic('cam')}</label><b>Ajoutez votre première plante</b><span>Prenez-la en photo : l'app reconnaît l'espèce toute seule.</span></div>`
     :!tasks.length?'<div class="empty">Rien à faire aujourd\'hui. Toutes les plantes sont à jour.</div>'
-    :tasks.map(t=>`<div class="task${t.late?' late':''}">${t.p.photoId?pimg(t.p.photoId):'<div style="width:64px;height:64px;border-radius:16px;background:var(--mist)">'+LEAF+'</div>'}
+    :tasks.map(t=>`<div class="task${t.late?' late':''}${originOf(t.p)?' orig':''}" style="${oStyle(t.p)}">${t.p.photoId?pimg(t.p.photoId):'<div style="width:64px;height:64px;border-radius:16px;background:var(--mist)">'+LEAF+'</div>'}
       <div><b>${esc(t.p.name)}</b><div class="what">${esc(t.txt)}${t.p.room?' · '+esc(t.p.room):''}</div></div>
       <button class="ib ${t.c}" data-task="${t.kind}" data-id="${esc(t.p.id)}">${ic(t.i)}${t.btn}</button></div>`).join('');
   const q=$('#q').value.trim().toLowerCase(),room=rf.value;
+  const health={};logs.forEach(l=>{if(l.analysis&&(!health[l.plantId]||health[l.plantId].at<l.at))health[l.plantId]=l});
   const list=st.filter(([p])=>(!room||p.room===room)&&(!q||(p.name+' '+(p.species||'')+' '+(p.room||'')).toLowerCase().includes(q))).sort((a,b)=>a[1].waterIn-b[1].waterIn);
   $('#grid').innerHTML=list.map(([p,s])=>{
     const pct=Math.max(0,Math.min(100,s.sinceW===null?0:(s.waterIn/s.w)*100));
-    return `<button class="card" data-open="${esc(p.id)}"><div class="pic">${pimg(p.photoId,p.name)}${s.photoDue?'<span class="badge">Photo du mois</span>':''}<span class="chip${s.waterIn<=0?' due':''}">${ic('drop')}${s.sinceW===null||s.waterIn<=0?'À arroser':s.waterIn+' j'}</span></div>
-    <div class="body"><h3>${esc(p.name)}</h3><div class="sp">${esc(p.species||'Espèce inconnue')}${p.room?' · <span style="font-style:normal">'+esc(p.room)+'</span>':''}</div>
+    const o=originOf(p);
+    return `<button class="card${o?' orig':''}" style="${oStyle(p)}" data-open="${esc(p.id)}"><div class="pic">${pimg(p.photoId,p.name)}${s.photoDue?'<span class="badge">Photo du mois</span>':''}${health[p.id]?.analysis?.niveau>0?`<span class="badge hb${health[p.id].analysis.niveau>1?' bad':''}">${esc(health[p.id].analysis.etat)}</span>`:''}<span class="chip${s.waterIn<=0?' due':''}">${ic('drop')}${s.sinceW===null||s.waterIn<=0?'À arroser':s.waterIn+' j'}</span></div>
+    <div class="body">${o?`<div class="ostripe"></div>`:''}<h3>${esc(p.name)}</h3>${o?`<div class="opays">${flag(o)}${esc(o.pays)}</div>`:''}<div class="sp">${esc(p.species||'Espèce inconnue')}${p.room?' · <span style="font-style:normal">'+esc(p.room)+'</span>':''}</div>
     <div class="meter${s.waterIn<=0?' due':''}"><i style="width:${pct}%"></i></div>
     <div class="mtxt">Tous les ${s.w} jours</div></div></button>`}).join('')
     ||(plants.length?'<div class="empty">Aucune plante ne correspond.</div>':'');
@@ -93,6 +97,11 @@ function render(){
   if(NATIVE)try{Android.saveSchedule(JSON.stringify(plants.map(p=>({name:p.name,lastWatered:p.lastWatered||0,waterEvery:+p.waterEvery||7,lastPhoto:p.lastPhoto||0}))))}catch{}
 }
 
+const rgba=(hex,a)=>{const n=parseInt(hex.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${a})`};
+function originOf(p){return CARE.origin(p.species,p.family)}
+function oStyle(p){const o=originOf(p);if(!o)return '';const c=o.couleurs.filter(x=>x.toLowerCase()!=='#ffffff');const a=c[0]||'#2f7a52',b=c[1]||a;
+  return `--o1:${a};--o2:${b};--ot:${rgba(a,.13)};--ot2:${rgba(b,.10)};--ostripe:linear-gradient(90deg,${o.couleurs.map((x,i,arr)=>`${x} ${i/arr.length*100}% ${(i+1)/arr.length*100}%`).join(',')})`}
+const flag=o=>o?`<span class="flag" style="background:linear-gradient(90deg,${o.couleurs.map((x,i,arr)=>`${x} ${i/arr.length*100}% ${(i+1)/arr.length*100}%`).join(',')})"></span>`:'';
 function careOf(p){return p.care&&p.care.lumiere?p.care:CARE.find(p.species,p.family)||CARE.generic}
 
 function renderPlant(){
@@ -100,7 +109,8 @@ function renderPlant(){
   if(!p){closeAll();return}
   const s=status(p),pl=logs.filter(l=>l.plantId===p.id).sort((a,b)=>b.at-a.at),c=careOf(p);
   $('#pName').textContent=p.name;
-  const lastCheck=pl.find(l=>l.type==='photo'&&l.analysis);
+  const ov=$('#ovPlant .sheet');ov.setAttribute('style',oStyle(p));ov.classList.toggle('orig',!!originOf(p));
+  const lastCheck=pl.find(l=>l.analysis);
   const tabsHtml=[['suivi','Suivi'],['entretien','Entretien'],['astuces','Astuces'],['photos','Photos']].map(([t,l])=>`<button role="tab" aria-selected="${tab===t}" data-tab="${t}">${l}</button>`).join('');
   let inner='';
   if(tab==='suivi'){
@@ -126,15 +136,15 @@ function renderPlant(){
     <form id="tipF" class="row2" style="align-items:end"><label>Ajouter une astuce<input type="text" id="tipT" placeholder="ex. Elle aime la douche une fois par mois"></label><button class="ghost" type="submit">Ajouter</button></form>`;
   }else{
     const ph=pl.filter(l=>l.photoId);
-    inner=ph.length?`<div class="photos">${ph.map(l=>`<figure>${pimg(l.photoId,'Photo du '+fmt(l.at))}<figcaption>${fmt(l.at)}${l.analysis?.etat?' · '+esc(l.analysis.etat):''}</figcaption></figure>`).join('')}</div>`:'<div class="empty">Aucune photo pour l\'instant.</div>';
+    inner=`<label class="pick small" for="gFile">${ic('pics')}Ajouter des photos</label>`+(ph.length?`<div class="photos">${ph.map(l=>`<figure>${pimg(l.photoId,'Photo du '+fmt(l.at))}<figcaption>${fmt(l.at)}${l.analysis?.etat?' · '+esc(l.analysis.etat):''}</figcaption>${l.photoId===p.photoId?'<div class="note">Photo principale</div>':`<button class="mini" data-main="${esc(l.photoId)}">Mettre en principale</button>`}</figure>`).join('')}</div>`:'<div class="empty">Aucune photo pour l\'instant.</div>');
   }
   $('#pBody').innerHTML=`<div class="hero"><div class="pic">${pimg(p.photoId,p.name)}</div>
-    <div style="display:grid;gap:10px;align-content:start"><div class="sp" style="font-size:17px">${esc(p.species||'Espèce inconnue')}${p.commonName?' · '+esc(p.commonName):''}</div>
+    <div style="display:grid;gap:10px;align-content:start"><div class="sp" style="font-size:17px">${esc(p.species||'Espèce inconnue')}${p.commonName?' · '+esc(p.commonName):''}</div>${originOf(p)?`<div class="opays big">${flag(originOf(p))}Originaire de : ${esc(originOf(p).pays)}</div>`:''}
     <div>${p.room?esc(p.room)+' · ':''}Arrosée ${ago(p.lastWatered)} · photo ${ago(p.lastPhoto)}</div>
     <div class="meter${s.waterIn<=0?' due':''}"><i style="width:${Math.max(0,Math.min(100,s.sinceW===null?0:s.waterIn/s.w*100))}%"></i></div>
     <div class="mtxt">${s.sinceW===null?'Pas encore arrosée':s.waterIn<=0?'À arroser maintenant':'Prochain arrosage dans '+s.waterIn+' j'}</div>
     </div></div>
-    <div class="acts4"><button class="tile w" data-act="arrosage">${ic('drop')}Arrosée</button><button class="tile f" data-act="engrais">${ic('sprout')}Engrais</button><button class="tile r" data-act="rempotage">${ic('pot')}Rempotée</button><button class="tile ph" data-act="photo">${ic('cam')}Photo du mois</button></div>
+    <div class="acts4"><button class="tile w" data-act="arrosage">${ic('drop')}Arrosée</button><button class="tile f" data-act="engrais">${ic('sprout')}Engrais</button><button class="tile r" data-act="rempotage">${ic('pot')}Rempotée</button><button class="tile ph" data-act="photo">${ic('cam')}Photo du mois</button><label class="tile g" for="gFile">${ic('pics')}Ajouter des photos</label><button class="tile d" data-act="diag">${ic('heart')}Diagnostic santé</button></div>
     <div class="tabs" role="tablist">${tabsHtml}</div>${inner}`;
   hydrate($('#pBody'));
 }
@@ -142,6 +152,8 @@ function renderPlant(){
 function checkHtml(a,at){
   const cls=a.niveau===0?'bon':a.niveau===2?'mal':'surv';
   return `<div class="ai"><div><span class="state ${cls}">${esc(a.etat||'Bilan')}</span> <small class="note">Bilan du ${fmt(at)}</small></div>
+  ${(a.maladies||[]).length?`<div><b>Pl@ntNet détecte peut-être :</b><ul style="margin:4px 0 0;padding-left:20px">${a.maladies.map(m=>`<li>${esc(m.nom)} <span class="pct">${Math.round(m.score*100)} %</span></li>`).join('')}</ul></div>`:''}
+  ${a.ia?`<div class="note">${esc(a.ia)}</div>`:''}
   ${(a.besoins||[]).length?`<ul style="margin:0;padding-left:20px">${a.besoins.map(b=>`<li>${esc(b)}</li>`).join('')}</ul>`:''}</div>`;
 }
 
@@ -179,7 +191,8 @@ async function savePhoto(dataUrl,plantId){
 /* ---------- reconnaissance Pl@ntNet ---------- */
 const pendingId={};
 window.__identifyDone=(id,json)=>{const cb=pendingId[id];delete pendingId[id];if(cb)cb(JSON.parse(json))};
-function identify(dataUrl){
+function identify(dataUrls,kind='all'){
+  if(!Array.isArray(dataUrls))dataUrls=[dataUrls];
   return new Promise((ok,ko)=>{
     if(!NATIVE)return ko(new Error('natif'));
     if(!cfg.key)return ko(new Error('cle'));
@@ -189,15 +202,19 @@ function identify(dataUrl){
       else if(r.status===404)ok({results:[]});
       else ko(new Error(r.status===401||r.status===403?'cle':r.status===429?'quota':'reseau'));
     };
-    Android.identify(id,dataUrl.split(',')[1],cfg.key);
+    const b64=dataUrls.slice(0,5).map(d=>d.split(',')[1]);
+    if(Android.identifyMany)Android.identifyMany(id,kind,JSON.stringify(b64),cfg.key);
+    else if(kind==='all')Android.identify(id,b64[0],cfg.key);
+    else{delete pendingId[id];ko(new Error('natif'))}
     setTimeout(()=>{if(pendingId[id]){delete pendingId[id];ko(new Error('reseau'))}},60000);
   });
 }
 
 /* ---------- ajout ---------- */
-let addData=null,addPick=null;
+let addPhotos=[],addPick=null;
+const strip=(arr,sel)=>{$(sel).innerHTML=arr.map((d,i)=>`<figure><img src="${d}" alt="Photo ${i+1}"><button type="button" class="rm" data-rm="${i}" aria-label="Retirer la photo ${i+1}">×</button></figure>`).join('')};
 function openAdd(){
-  addData=null;addPick=null;$('#aForm').reset();$('#aPrev').classList.add('hidden');$('#aAi').innerHTML='';$('#aFile').value='';
+  addPhotos=[];addPick=null;$('#aForm').reset();$('#aPrev').classList.add('hidden');$('#aAi').innerHTML='';$('#aFile').value='';$('#aStrip').innerHTML='';$('#aMoreL').classList.add('hidden');$('#aPickL').classList.remove('hidden');delete $('#fName').dataset.touched;
   $('#aPickTxt').textContent='Prendre une photo';
   $('#aDropTxt').textContent=cfg.key?'Prenez une photo de la plante (de préférence une feuille bien nette), l\'app reconnaîtra son espèce.':'Prenez une photo de la plante. Ajoutez une clé Pl@ntNet dans les réglages pour la reconnaissance automatique.';
   show('#ovAdd');
@@ -213,18 +230,29 @@ function applyCandidate(r){
   document.querySelectorAll('.cand').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sci===sci));
 }
 $('#fName').addEventListener('input',e=>e.target.dataset.touched=1);
-$('#aFile').addEventListener('change',e=>handleAddFile(e.target.files[0]));
+$('#aFile').addEventListener('change',e=>{handleAddFile(e.target.files[0]);e.target.value=''});
+$('#aMore').addEventListener('change',e=>{handleAddFile(e.target.files[0]);e.target.value=''});
+$('#aStrip').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;addPhotos.splice(+b.dataset.rm,1);strip(addPhotos,'#aStrip');if(addPhotos.length)runIdentify();else{$('#aAi').innerHTML='';$('#aMoreL').classList.add('hidden');$('#aPickL').classList.remove('hidden')}});
 $('#quickFile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(!fs){notReady();return}openAdd();handleAddFile(f)});
 function notReady(){if(!cfg.firebase){toast('Configurez d\'abord l\'app dans les réglages.');openSettings()}else{toast(connErr||'Connexion au foyer en cours, patientez un instant.',6000);window.scrollTo({top:0,behavior:'smooth'})}}
 document.addEventListener('click',e=>{if(e.target.closest('label[for=quickFile]')&&!fs){e.preventDefault();notReady()}});
 async function handleAddFile(f){
   if(!f)return;
-  try{addData=await shrink(f)}catch{toast('Photo illisible, réessayez.');return}
-  const pv=$('#aPrev');pv.src=addData;pv.classList.remove('hidden');$('#aPickTxt').textContent='Reprendre la photo';
-  if(!cfg.key)return;
-  const box=$('#aAi');box.innerHTML='<div class="ai"><div><span class="spin"></span>Reconnaissance de l\'espèce…</div></div>';
+  if(addPhotos.length>=5)return toast('5 photos au maximum par plante à l\'ajout.');
+  try{addPhotos.push(await shrink(f))}catch{toast('Photo illisible, réessayez.');return}
+  strip(addPhotos,'#aStrip');
+  $('#aPickL').classList.add('hidden');$('#aMoreL').classList.toggle('hidden',addPhotos.length>=5);
+  $('#aDropTxt').textContent=addPhotos.length>1?addPhotos.length+' photos : la reconnaissance utilise toutes les photos.':'Ajoutez une photo d\'une feuille ou d\'une fleur pour une reconnaissance plus sûre.';
+  runIdentify();
+}
+let idRun=0;
+async function runIdentify(){
+  if(!cfg.key||!addPhotos.length)return;
+  const run=++idRun;
+  const box=$('#aAi');box.innerHTML=`<div class="ai"><div><span class="spin"></span>Reconnaissance de l'espèce (${addPhotos.length} photo${addPhotos.length>1?'s':''})…</div></div>`;
   try{
-    const res=await identify(addData);
+    const res=await identify(addPhotos);
+    if(run!==idRun)return;
     const rs=(res.results||[]).slice(0,4);
     if(!rs.length){box.innerHTML='<div class="ai">Je n\'ai pas reconnu la plante. Essayez une photo plus nette d\'une feuille, de jour, ou saisissez l\'espèce.</div>';return}
     box.innerHTML=`<div class="ai"><b>Espèces possibles</b><div class="note">Touchez la bonne si la première n'est pas la vôtre.</div><div class="cands">${rs.map(r=>{const sp=r.species||{};return `<button type="button" class="cand" data-sci="${esc(sp.scientificNameWithoutAuthor)}" aria-pressed="false"><span><b>${esc((sp.commonNames||[])[0]||sp.scientificNameWithoutAuthor)}</b><br><span class="sp">${esc(sp.scientificNameWithoutAuthor)}</span></span><span class="pct">${Math.round((r.score||0)*100)} %</span></button>`}).join('')}</div></div>`;
@@ -241,11 +269,13 @@ $('#aForm').addEventListener('submit',async e=>{
   try{
     const now=Date.now(),sp=addPick?.species||{};
     const ref=fs.collection('plants').doc();
-    const photoId=addData?await savePhoto(addData,ref.id):'';
+    const ids=[];for(const d of addPhotos)ids.push(await savePhoto(d,ref.id));
+    const photoId=ids[0]||'';
     await ref.set({name:$('#fName').value.trim(),species:$('#fSpecies').value.trim(),commonName:(sp.commonNames||[])[0]||'',family:sp.family?.scientificNameWithoutAuthor||'',
       room:$('#fRoom').value.trim(),waterEvery:+$('#fWater').value||7,fertEvery:+$('#fFert').value||30,photoId,createdAt:now,
       lastPhoto:photoId?now:null,lastWatered:null,lastFertilized:null,myTips:[]});
     if(photoId)await fs.collection('logs').add({plantId:ref.id,type:'photo',at:now,byName:who(),photoId,note:'Première photo'});
+    for(const [i,id] of ids.slice(1).entries())await fs.collection('logs').add({plantId:ref.id,type:'galerie',at:now+i+1,byName:who(),photoId:id});
     closeAll();toast('Plante ajoutée.');
   }catch(err){toast('Échec de l\'enregistrement : '+(err.code||'réessayez'))}
   finally{btn.disabled=false;btn.textContent='Enregistrer la plante'}
@@ -271,8 +301,8 @@ function openMonth(id){
   $('#mChecks').innerHTML=SYMPT.map(([k,l])=>`<label><input type="checkbox" value="${k}">${esc(l)}</label>`).join('');
   $('#mSave').disabled=true;show('#ovMonth');
 }
-function assess(){
-  const sel=[...document.querySelectorAll('#mChecks input:checked')].map(i=>i.value);
+function assess(box='#mChecks'){
+  const sel=[...document.querySelectorAll(box+' input:checked')].map(i=>i.value);
   const items=SYMPT.filter(s=>sel.includes(s[0]));
   const lvl=Math.max(0,...items.map(s=>s[2]));
   const probs=items.filter(s=>s[2]>0);
@@ -305,11 +335,65 @@ $('#mSave').addEventListener('click',async e=>{
   finally{b.disabled=false;b.textContent='Enregistrer la photo et le bilan'}
 });
 
+/* ---------- photos supplémentaires ---------- */
+$('#gFile').addEventListener('change',async e=>{
+  const files=[...e.target.files].slice(0,10);e.target.value='';
+  const p=plants.find(x=>x.id===openId);if(!p||!files.length||!fs)return;
+  toast(`Envoi de ${files.length} photo${files.length>1?'s':''}…`);
+  let n=0;const now=Date.now();
+  for(const f of files){try{const d=await shrink(f);const id=await savePhoto(d,p.id);await fs.collection('logs').add({plantId:p.id,type:'galerie',at:now+n,byName:who(),photoId:id});n++}catch{}}
+  toast(n?`${n} photo${n>1?'s':''} ajoutée${n>1?'s':''}.`:'Échec de l\'envoi, réessayez.');
+  tab='photos';renderPlant();
+});
+
+/* ---------- diagnostic de santé ---------- */
+let dPlant=null,dPhotos=[],dRes=null;
+function openDiag(id){
+  dPlant=plants.find(p=>p.id===id);if(!dPlant)return;
+  dPhotos=[];dRes=null;$('#dTitle').textContent='Diagnostic · '+dPlant.name;$('#dStrip').innerHTML='';$('#dAi').innerHTML='';$('#dFile').value='';
+  $('#dChecks').innerHTML=SYMPT.map(([k,l])=>`<label><input type="checkbox" value="${k}">${esc(l)}</label>`).join('');
+  $('#dSave').disabled=true;$('#ovPlant').classList.remove('on');show('#ovDiag');
+}
+$('#dFile').addEventListener('change',async e=>{
+  for(const f of [...e.target.files]){if(dPhotos.length>=5)break;try{dPhotos.push(await shrink(f))}catch{}}
+  e.target.value='';strip(dPhotos,'#dStrip');dRes=null;$('#dSave').disabled=true;
+});
+$('#dStrip').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;dPhotos.splice(+b.dataset.rm,1);strip(dPhotos,'#dStrip')});
+$('#dRun').addEventListener('click',async()=>{
+  if(!dPlant)return;
+  const a=assess('#dChecks');
+  if(dPhotos.length&&cfg.key){
+    $('#dAi').innerHTML='<div class="ai"><div><span class="spin"></span>Analyse des photos par Pl@ntNet…</div></div>';
+    try{
+      const r=await identify(dPhotos,'diseases');
+      a.maladies=(r.results||[]).filter(x=>(x.score||0)>=.1).slice(0,3).map(x=>({nom:String(x.description||x.name||'?'),code:String(x.name||''),score:+x.score||0}));
+      if(a.maladies.some(m=>m.score>=.3)){a.niveau=Math.max(a.niveau,1);if(a.niveau===1)a.etat='À surveiller';a.besoins.unshift('Pl@ntNet a repéré un problème possible sur les photos : isolez la plante des autres et surveillez son évolution.')}
+      a.ia=a.maladies.length?'Résultat Pl@ntNet à confirmer : la détection de maladies ne couvre qu\'une partie des plantes.':'Pl@ntNet n\'a détecté aucune maladie connue sur les photos.';
+    }catch(err){a.ia=err.message==='quota'?'Quota Pl@ntNet atteint pour aujourd\'hui : bilan basé sur vos observations.':err.message==='cle'?'Le diagnostic photo de Pl@ntNet n\'est pas disponible avec votre clé : bilan basé sur vos observations.':'Analyse photo impossible pour le moment : bilan basé sur vos observations.'}
+  }else if(!dPhotos.length)a.ia='Ajoutez des photos des parties abîmées pour une analyse par Pl@ntNet.';
+  dRes=a;$('#dAi').innerHTML=checkHtml(a,Date.now());$('#dSave').disabled=false;
+  $('#dAi').scrollIntoView({behavior:'smooth',block:'start'});
+});
+$('#dSave').addEventListener('click',async e=>{
+  if(!dPlant||!dRes||!fs)return;
+  const b=e.currentTarget;b.disabled=true;b.textContent='Enregistrement…';
+  try{
+    const ids=[];for(const d of dPhotos)ids.push(await savePhoto(d,dPlant.id));
+    const now=Date.now();
+    await fs.collection('logs').add({plantId:dPlant.id,type:'diagnostic',at:now,byName:who(),photoId:ids[0]||'',photoIds:ids,analysis:dRes,note:dRes.observations||''});
+    for(const [i,id] of ids.slice(1).entries())await fs.collection('logs').add({plantId:dPlant.id,type:'galerie',at:now-1-i,byName:who(),photoId:id,note:'Diagnostic'});
+    const id=dPlant.id;closeAll();toast('Diagnostic enregistré.');openId=id;tab='suivi';show('#ovPlant');renderPlant();
+  }catch{toast('Échec de l\'enregistrement, réessayez.')}
+  finally{b.disabled=false;b.textContent='Enregistrer le diagnostic'}
+});
+
 /* ---------- fiche ---------- */
 $('#pBody').addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t)return;
   const p=plants.find(x=>x.id===openId);if(!p)return;
   if(t.dataset.tab){tab=t.dataset.tab;renderPlant();return}
+  if(t.dataset.act==='diag'){openDiag(p.id);return}
+  if(t.dataset.main){try{await fs.collection('plants').doc(p.id).update({photoId:t.dataset.main});toast('Photo principale changée.')}catch{toast('Échec, réessayez.')}return}
   if(t.dataset.act){quick(p.id,t.dataset.act);return}
   if(t.dataset.deltip!=null){const my=[...(p.myTips||[])];my.splice(+t.dataset.deltip,1);try{await fs.collection('plants').doc(p.id).update({myTips:my})}catch{toast('Échec, réessayez.')}return}
   if(t.id==='delP'){
