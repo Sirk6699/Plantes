@@ -72,6 +72,31 @@ footer{background:var(--leaf);color:#cfe5d6;padding:22px 0;font-size:14px;margin
 .tabs button[aria-selected=true]{color:var(--ink);border-color:var(--leaf2)}
 .facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
 .fact{background:var(--mist);border-radius:14px;padding:12px 14px}
+.story{display:grid;gap:10px}.story p{margin:0;padding:12px 14px;border-radius:14px;background:var(--mist);line-height:1.5;border-left:5px solid var(--o1,#c2571a)}
+.pw{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:6px}
+.pwc{border-radius:16px;padding:12px 14px}.pwc h3{display:flex;gap:6px;align-items:center;margin:0 0 6px}.pwc h3 .ic{width:22px;height:22px}
+.pwc ul{margin:0;padding-left:20px;display:grid;gap:4px}
+.pwc.plus{background:#e3f4e8;border:1px solid #8fc9a3}.pwc.plus h3{color:#1d6b3a}
+.pwc.minus{background:#fff0e3;border:1px solid #f0b37e}.pwc.minus h3{color:#a4480f}
+@media(prefers-color-scheme:dark){.pwc.plus{background:#163522}.pwc.plus h3{color:#8fe0aa}.pwc.minus{background:#3a2412}.pwc.minus h3{color:#ffb67e}}
+.frg{display:grid;gap:8px}
+.fr{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+.fr .ic{width:26px;height:26px;flex:none;color:var(--leaf2)}
+.fr b{display:block}
+.fr.on{border-color:#e0a800;background:#fff8e1}.fr.on .ic{color:#b07d00}
+.fr.urg{border-color:#c0392b;background:#fdecea}.fr.urg .ic{color:#c0392b}
+@media(prefers-color-scheme:dark){.fr.on{background:#3a3010}.fr.urg{background:#3d1712}}
+.mini.edit{min-height:40px;display:inline-flex;gap:6px;align-items:center;flex:none}.mini.edit .ic{width:18px;height:18px}
+.ev.editf{grid-template-columns:auto minmax(0,1fr);background:var(--mist);border-radius:14px;padding:12px}
+.box{display:grid;gap:12px;border-radius:20px;padding:16px;border:1px solid var(--line)}
+.box h3{margin:0;font-size:19px}
+.box.invite{background:linear-gradient(160deg,#fff7d6,var(--card) 60%);border-color:#f2c94c}
+.box.join{background:linear-gradient(160deg,#dff3e6,var(--card) 60%);border-color:#8fc9a3}
+.box .big{min-height:60px;font-size:18px}
+.qr{justify-self:center;background:#fff;padding:10px;border-radius:16px;width:min(240px,70vw);line-height:0;box-shadow:0 6px 18px rgb(0 0 0/.12)}
+.qr svg{width:100%;height:auto}
+.hcode{font:600 13px/1.4 ui-monospace,monospace;word-break:break-all;background:var(--mist);border-radius:12px;padding:10px 12px;user-select:all;-webkit-user-select:all}
+@media(prefers-color-scheme:dark){.box.invite{background:linear-gradient(160deg,#3a3315,var(--card) 60%)}.box.join{background:linear-gradient(160deg,#173826,var(--card) 60%)}}
 .fact b{display:block;font-size:13px;color:var(--mute);font-weight:600}
 ul.tips{margin:0;padding:0;list-style:none;display:grid;gap:8px}
 ul.tips li{background:var(--mist);border-radius:14px;padding:12px 14px 12px 40px;position:relative}
@@ -79,7 +104,7 @@ ul.tips li::before{content:"";position:absolute;left:15px;top:19px;width:10px;he
 ul.tips li.mine::before{background:var(--sun)}
 ul.tips li .del{float:right;min-height:30px;padding:0 10px;background:none;color:var(--mute);font-weight:500}
 .hist{display:grid;gap:8px}
-.ev{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;border-bottom:1px solid var(--line);padding-bottom:8px}
+.ev{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:start;border-bottom:1px solid var(--line);padding-bottom:8px}
 .ev .dot{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;color:#fff;background:var(--leaf2)}
 .ev .dot.engrais{background:#8a6d1c}.ev .dot.photo{background:#2b6a8a}.ev .dot.rempotage{background:#7a4b2f}.ev .dot.note{background:#5b6b61}
 .ev small{color:var(--mute)}
@@ -323,9 +348,21 @@ footer{display:none}
     <div class="shead"><h2 id="sTitle">Réglages</h2><button class="x" data-close aria-label="Fermer">×</button></div>
     <form class="sbody" id="sForm">
       <label>Votre prénom (affiché dans l'historique)<input type="text" id="sName" placeholder="ex. Sirk"></label>
-      <div class="fact"><b>Code du foyer</b>Le moyen le plus simple pour configurer un autre téléphone : copiez ce code sur le premier téléphone, puis collez-le sur les autres.</div>
-      <label>Code du foyer<textarea id="sCode" placeholder="Collez ici le code reçu d'un autre membre du foyer"></textarea></label>
-      <div class="acts"><button class="ghost" type="button" id="sCopy">Copier le code de ce téléphone</button><button class="ghost" type="button" id="sImport">Utiliser le code collé</button></div>
+      <section class="box invite hidden" id="sInvite">
+        <h3>Inviter un membre du foyer</h3>
+        <div class="note">Sur l'autre téléphone, ouvrez Réglages puis touchez « Scanner le QR code ». Ou envoyez-lui le code par message.</div>
+        <div class="qr" id="sQr" aria-label="QR code du foyer"></div>
+        <code class="hcode" id="sCodeTxt"></code>
+        <div class="acts"><button class="primary" type="button" id="sShare">Envoyer le code</button><button class="ghost" type="button" id="sCopy">Copier</button></div>
+        <button class="ghost" type="button" id="sApp">Partager l'app (fichier APK)</button>
+      </section>
+      <section class="box join" id="sJoin">
+        <h3 id="sJoinT">Rejoindre un foyer</h3>
+        <div class="note">Scannez le QR code affiché sur le téléphone d'un membre du foyer, ou collez le code (ou tout le message) qu'il vous a envoyé.</div>
+        <button class="primary big" type="button" id="sScan">Scanner le QR code</button>
+        <label>Ou collez le code reçu<textarea id="sCode" rows="2" spellcheck="false" autocapitalize="off" placeholder="NP1.…"></textarea></label>
+        <button class="dark" type="button" id="sImport">Rejoindre ce foyer</button>
+      </section>
       <details><summary style="min-height:44px;display:flex;align-items:center;font-weight:600">Configuration manuelle (premier téléphone)</summary>
         <div class="sbody" style="padding:8px 0 0">
           <label>Clé Pl@ntNet<input type="text" id="sKey" autocomplete="off" spellcheck="false"></label>
@@ -356,6 +393,8 @@ footer{display:none}
 <script src="lib/firebase-firestore-compat.js"></script>
 <script src="care.js"></script>
 <script src="discover.js"></script>
+<script src="portrait.js"></script>
+<script src="lib/qrcode.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

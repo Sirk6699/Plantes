@@ -25,11 +25,17 @@ import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -41,6 +47,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> pending;
     private Uri cameraUri;
+    private String pendingLink;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -113,6 +120,7 @@ public class MainActivity extends Activity {
             }
         });
 
+        readLink(getIntent());
         web.addJavascriptInterface(new Bridge(), "Android");
         web.loadUrl("https://appassets.androidplatform.net/assets/www/index.html");
 
@@ -124,6 +132,22 @@ public class MainActivity extends Activity {
                 .setInitialDelay(ReminderWorker.delayUntilMorning(), TimeUnit.MILLISECONDS)
                 .build();
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("rappels", ExistingPeriodicWorkPolicy.KEEP, daily);
+    }
+
+    /** Lien nosplantes://foyer?c=… ouvert depuis un QR code ou un message. */
+    private void readLink(Intent i) {
+        if (i != null && i.getData() != null && "nosplantes".equals(i.getData().getScheme())) pendingLink = i.getData().toString();
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        readLink(i);
+        if (pendingLink != null && web != null) {
+            String js = "window.__importLink&&window.__importLink(" + JSONObject.quote(pendingLink) + ")";
+            pendingLink = null;
+            web.evaluateJavascript(js, null);
+        }
     }
 
     @Override
@@ -245,6 +269,77 @@ public class MainActivity extends Activity {
                     } catch (Exception ignored) {}
                 }
             }).start();
+        }
+
+        /** Lien d'invitation reçu au démarrage, lu une seule fois par la page. */
+        @JavascriptInterface
+        public String takeLink() {
+            String s = pendingLink;
+            pendingLink = null;
+            return s == null ? "" : s;
+        }
+
+        /** Ouvre le menu de partage d'Android avec un texte (SMS, WhatsApp, Messenger…). */
+        @JavascriptInterface
+        public void shareText(String text) {
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType("text/plain");
+                i.putExtra(Intent.EXTRA_TEXT, text);
+                try { startActivity(Intent.createChooser(i, "Envoyer le code du foyer")); } catch (Exception ignored) {}
+            });
+        }
+
+        /** Partage le fichier APK de l'app elle-même (Quick Share, WhatsApp, Drive…). */
+        @JavascriptInterface
+        public boolean shareApp() {
+            try {
+                File dir = new File(getCacheDir(), "share");
+                dir.mkdirs();
+                File out = new File(dir, "nos-plantes.apk");
+                try (InputStream in = new FileInputStream(getApplicationInfo().sourceDir); FileOutputStream o = new FileOutputStream(out)) {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+                }
+                Uri u = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", out);
+                runOnUiThread(() -> {
+                    Intent i = new Intent(Intent.ACTION_SEND);
+                    i.setType("application/vnd.android.package-archive");
+                    i.putExtra(Intent.EXTRA_STREAM, u);
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    try { startActivity(Intent.createChooser(i, "Partager l'app Nos plantes")); } catch (Exception ignored) {}
+                });
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        /** Scanne un QR code avec le lecteur de Google Play (aucune autorisation caméra nécessaire). */
+        @JavascriptInterface
+        public void scanQr(final String reqId) {
+            runOnUiThread(() -> {
+                try {
+                    GmsBarcodeScannerOptions o = new GmsBarcodeScannerOptions.Builder()
+                            .setBarcodeFormats(Barcode.FORMAT_QR_CODE).build();
+                    GmsBarcodeScanning.getClient(MainActivity.this, o).startScan()
+                            .addOnSuccessListener(b -> scanDone(reqId, true, b.getRawValue()))
+                            .addOnCanceledListener(() -> scanDone(reqId, false, "annule"))
+                            .addOnFailureListener(e -> scanDone(reqId, false, String.valueOf(e.getMessage())));
+                } catch (Exception e) {
+                    scanDone(reqId, false, String.valueOf(e.getMessage()));
+                }
+            });
+        }
+
+        private void scanDone(String reqId, boolean ok, String text) {
+            try {
+                JSONObject w = new JSONObject();
+                w.put("ok", ok);
+                w.put("text", text == null ? "" : text);
+                callJs("__scanDone", reqId, w.toString());
+            } catch (Exception ignored) {}
         }
 
         /** La page envoie le planning des soins pour les rappels quotidiens. */

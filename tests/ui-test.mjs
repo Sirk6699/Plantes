@@ -61,13 +61,17 @@ async function open(configured, authFail) {
   await ctx.route(/firebase-(auth|firestore)-compat\.js/, r => r.fulfill({contentType: 'text/javascript', body: ''}));
   await ctx.addInitScript(({seed, plantnet, configured, authFail}) => {
     window.__SEED = seed; window.__AUTH_FAIL = authFail;
-    if (configured) localStorage.setItem('cfg', JSON.stringify({firebase: {apiKey: 'test', projectId: 'test'}, key: 'test', name: 'Sirk'}));
+    if (configured) localStorage.setItem('cfg', JSON.stringify({firebase: {apiKey: 'AIzaSyD-Test_0123456789abcdefghijklmnop', projectId: 'test'}, key: 'cleplantnet123456', name: 'Sirk'}));
     window.Android = {
       identify: (id) => setTimeout(() => window.__identifyDone(id, JSON.stringify({status: 200, body: JSON.stringify(plantnet)})), 800),
       identifyMany: (id, kind, imgs) => { window.__lastKind = kind; window.__lastCount = JSON.parse(imgs).length;
         const body = kind === 'diseases' ? {results: [{name: 'APHISP', score: .62, description: 'Pucerons (Aphis sp.)'}, {name: 'TETRUR', score: .12, description: 'Araignée rouge (Tetranychus urticae)'}]} : plantnet;
         setTimeout(() => window.__identifyDone(id, JSON.stringify({status: 200, body: JSON.stringify(body)})), 800); },
       saveSchedule: (j) => { window.__schedule = j; },
+      shareText: (t) => { window.__shared = t; },
+      shareApp: () => { window.__appShared = true; return true; },
+      takeLink: () => '',
+      scanQr: (id) => setTimeout(() => window.__scanDone(id, JSON.stringify({ok: true, text: 'nosplantes://foyer?c=NP1.maison-qr.AIzaSyQR_scan_0123456789abcdefghijklmno.cleQR0123456789'})), 300),
       fetchFeed: (id, url) => { (window.__feeds = window.__feeds || []).push(url);
         const host = new URL(url).host, now = new Date().toUTCString();
         const items = host === 'news.google.com'
@@ -93,10 +97,23 @@ const step = async (label, fn) => { try { await fn(); steps.push('OK   ' + label
 // 0. Premier lancement, sans configuration
 let page = await open(false);
 await step('Premier lancement : message de bienvenue', async () => { await page.getByText('Bienvenue').waitFor({timeout: 3000}); await shot(page, '00-premier-lancement'); });
-await step('Réglages : code du foyer', async () => {
-  await page.click('#setBtn'); await page.waitForTimeout(400); await shot(page, '01-reglages');
+await step('Rejoindre un foyer en collant tout le message reçu (bouton Enregistrer)', async () => {
+  await page.click('#wSet'); await page.waitForTimeout(400); await shot(page, '01-reglages');
+  // message tel qu'une messagerie peut le transformer : retour à la ligne au milieu du code
+  await page.fill('#sCode', "Rejoins notre foyer dans l'app Nos plantes 🌿\nDans l'app : Réglages → « Rejoindre un foyer », puis colle tout ce message.\n\nNP1.maison-test.AIzaSyMsg_0123456789abc\ndefghijklmnopqrs.clePN0123456789");
+  await Promise.all([page.waitForEvent('load'), page.click('#sForm button[type=submit]')]);
+  const c = await page.evaluate(() => JSON.parse(localStorage.getItem('cfg')));
+  if (!c.firebase || c.firebase.projectId !== 'maison-test' || c.firebase.apiKey !== 'AIzaSyMsg_0123456789abcdefghijklmnopqrs' || c.key !== 'clePN0123456789') throw new Error('config : ' + JSON.stringify(c));
+  await page.evaluate(() => localStorage.removeItem('cfg')); await page.reload(); await page.waitForTimeout(800);
+});
+await step('Rejoindre un foyer en scannant le QR code', async () => {
+  await Promise.all([page.waitForEvent('load'), page.click('#wScan')]);
+  const c = await page.evaluate(() => JSON.parse(localStorage.getItem('cfg')));
+  if (!c.firebase || c.firebase.projectId !== 'maison-qr' || c.key !== 'cleQR0123456789') throw new Error('config : ' + JSON.stringify(c));
+  await page.evaluate(() => localStorage.removeItem('cfg')); await page.reload(); await page.waitForTimeout(800);
 });
 await step('Réglages : identifiant du projet et clé API Web', async () => {
+  await page.click('#setBtn'); await page.waitForTimeout(400);
   await page.locator('#ovSet details').first().evaluate(d => d.open = true);
   await page.fill('#sKey', 'cle-test'); await page.fill('#sPid', ' plantes-b93fb '); await page.fill('#sApi', 'AIzaSyTest_1234567890abcdefghij');
   await page.locator('#sApi').scrollIntoViewIfNeeded(); await shot(page, '01b-reglages-firebase');
@@ -145,6 +162,23 @@ await step('Fiche plante : bouton Arrosée', async () => {
   await page.click('[data-act=arrosage]'); await page.waitForTimeout(600);
   if (!(await page.locator('#pBody .mtxt').innerText()).includes('7 j')) throw new Error('compteur pas remis à zéro');
 });
+await step('Modifier la date et la note du dernier arrosage', async () => {
+  await page.click('[data-editlast=arrosage]'); await page.waitForTimeout(300);
+  const d = new Date(Date.now() - 2 * 86400000); d.setHours(8, 30, 0, 0);
+  const v = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  await page.fill('#elAt', v); await page.fill('#elNote', 'Arrosée à fond');
+  await shot(page, '04b-modifier-arrosage');
+  await page.click('.editf button[type=submit]'); await page.waitForTimeout(600);
+  const r = await page.evaluate(() => { const [id, p] = [...window.__store.plants.entries()].find(([, x]) => x.name === 'Le grand monstera'); const l = [...window.__store.logs.values()].filter(x => x.type === 'arrosage' && x.plantId === id).sort((a, b) => b.at - a.at)[0]; return {lw: p.lastWatered, at: l.at, note: l.note}; });
+  if (r.note !== 'Arrosée à fond' || r.at !== d.getTime() || r.lw !== d.getTime()) throw new Error(JSON.stringify(r) + ' attendu ' + d.getTime());
+  if (!(await page.locator('#pBody .mtxt').innerText()).includes('5 j')) throw new Error('compteur : ' + await page.locator('#pBody .mtxt').innerText());
+});
+await step('Fiche plante : portrait, histoire, points forts et faibles', async () => {
+  await page.click('[data-tab=portrait]'); await page.waitForTimeout(300);
+  if (await page.locator('#pBody .story p').count() < 2) throw new Error('pas d\'histoire');
+  if (await page.locator('#pBody .pwc.plus li').count() < 2 || await page.locator('#pBody .pwc.minus li').count() < 2) throw new Error('points forts ou faibles manquants');
+  await page.locator('#pBody .tabs').scrollIntoViewIfNeeded(); await shot(page, '05b-portrait');
+});
 await step('Fiche plante : entretien', async () => { await page.click('[data-tab=entretien]'); await page.waitForTimeout(300); await shot(page, '05-entretien'); });
 await step('Fiche plante : astuces', async () => {
   await page.click('[data-tab=astuces]'); await page.fill('#tipT', 'Tourner le pot chaque dimanche.'); await page.click('#tipF button');
@@ -178,6 +212,8 @@ await step('Diagnostic santé avec toutes les photos et Pl@ntNet', async () => {
   if (c[0] !== 'diseases') throw new Error('pas d\'appel au diagnostic Pl@ntNet');
   if (c[1] !== 5) throw new Error('photos analysées : ' + c[1] + ' au lieu de 5');
   await shot(page, '07b-diagnostic');
+  const fr = await page.locator('#dAi .fr').allInnerTexts();
+  if (fr.length !== 2 || !fr[0].includes('Rempotage') || !fr[1].includes('Engrais')) throw new Error('rempotage/engrais : ' + fr.join(' | '));
   await page.click('#dSave'); await page.waitForTimeout(1000);
   const n = await page.evaluate(() => [...window.__store.logs.values()].filter(l => l.type === 'diagnostic').length);
   if (n !== 1) throw new Error('diagnostic non enregistré');
@@ -207,6 +243,20 @@ await step('Toutes les photos des cartes sont chargées', async () => {
   const bad = await page.evaluate(() => [...document.querySelectorAll('.card img')].filter(i => !i.complete || !i.naturalWidth).length);
   if (bad) throw new Error(bad + ' photo(s) non affichée(s)');
   await shot(page, '10-cartes');
+});
+await step('Inviter un membre : QR code, code court et partage', async () => {
+  await page.click('#setBtn'); await page.waitForTimeout(400);
+  if (!(await page.locator('#sQr svg').count())) throw new Error('pas de QR code');
+  const code = await page.locator('#sCodeTxt').innerText();
+  if (code !== 'NP1.test.AIzaSyD-Test_0123456789abcdefghijklmnop.cleplantnet123456') throw new Error('code : ' + code);
+  await page.click('#sShare');
+  const msg = await page.evaluate(() => window.__shared || '');
+  if (!msg.includes(code)) throw new Error('message partagé sans le code');
+  const back = await page.evaluate(m => findCode(m), msg);
+  if (back.f.projectId !== 'test' || back.k !== 'cleplantnet123456') throw new Error('le code partagé ne se relit pas');
+  await page.click('#sApp'); if (!(await page.evaluate(() => window.__appShared))) throw new Error('partage de l\'app');
+  await page.locator('#sInvite').scrollIntoViewIfNeeded(); await shot(page, '15-inviter');
+  await page.evaluate(() => window.onBack());
 });
 await step('Découverte du jour sur l\'accueil', async () => {
   await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(300);

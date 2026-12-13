@@ -5,6 +5,9 @@ const IC={
   cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/>',
   sprout:'<path d="M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 10c0-3 2.5-5 6-5 0 3.5-2.5 5-6 5z"/>',
   pot:'<path d="M4 7h16v3H4zM5.5 10h13l-1.8 10H7.3z"/>',
+  up:'<path d="M12 19V5M5 12l7-7 7 7"/>',
+  down:'<path d="M12 5v14M5 12l7 7 7-7"/>',
+  pen:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
   pics:'<rect x="3" y="6" width="14" height="13" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v11"/><path d="m3 16 4-4 4 4 3-3 3 3"/>',
   heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M8 12h2l1-2 2 4 1-2h2"/>'
 };
@@ -27,6 +30,32 @@ function parseFirebase(txt){
   try{const o=JSON.parse(s);return o.apiKey&&o.projectId?o:null}catch{return null}
 }
 const encodeCode=()=>btoa(unescape(encodeURIComponent(JSON.stringify({f:cfg.firebase,k:cfg.key}))));
+/* Code du foyer court : NP1.<projet>.<clé API Web>.<clé Pl@ntNet>. Uniquement des lettres, chiffres, points et tirets,
+   pour résister au copier-coller dans les messageries. On le retrouve même au milieu d'un message. */
+const shortCode=()=>cfg.firebase?`NP1.${cfg.firebase.projectId}.${cfg.firebase.apiKey}.${cfg.key||''}`:'';
+function findCode(t){
+  const s=String(t||'').replace(/\s+/g,'');
+  const m=s.match(/NP1\.([a-z0-9-]{4,})\.(AIza[\w-]{35})(?:\.([A-Za-z0-9]{10,}))?/);
+  if(m)return {f:{apiKey:m[2],projectId:m[1],authDomain:m[1]+'.firebaseapp.com'},k:m[3]||''};
+  const tok=(s.match(/[A-Za-z0-9+/=_-]{40,}/g)||[]);for(const x of tok){const o=decodeCode(x.replace(/-/g,'+').replace(/_/g,'/'));if(o)return o}
+  return null;
+}
+function joinHouse(o){
+  cfg={...cfg,firebase:o.f,key:o.k||cfg.key||'',name:($('#sName')?.value||cfg.name||'').trim()};save('cfg',cfg);
+  toast('Foyer rejoint ! Connexion…');setTimeout(()=>location.reload(),700);
+}
+window.__importLink=t=>{const o=findCode(decodeURIComponent(String(t)));if(o)joinHouse(o);else toast('Ce lien d\'invitation n\'est pas valide.')};
+const pendingScan={};
+window.__scanDone=(id,json)=>{const cb=pendingScan[id];delete pendingScan[id];if(cb)cb(JSON.parse(json))};
+function scanCode(){
+  if(!NATIVE||!Android.scanQr)return toast('Le scan ne marche que dans l\'app Android.');
+  const id='s'+Date.now();
+  pendingScan[id]=r=>{
+    if(!r.ok){if(r.text!=='annule')toast('Scanner indisponible : collez plutôt le code reçu.');return}
+    const o=findCode(r.text);if(o)joinHouse(o);else toast('Ce QR code n\'est pas un code du foyer Nos plantes.');
+  };
+  Android.scanQr(id);
+}
 function decodeCode(t){try{const o=JSON.parse(decodeURIComponent(escape(atob(String(t).trim()))));return o&&o.f&&o.f.apiKey?o:null}catch{return null}}
 
 /* ---------- utilitaires ---------- */
@@ -111,11 +140,11 @@ function renderPlant(){
   $('#pName').textContent=p.name;
   const ov=$('#ovPlant .sheet');ov.setAttribute('style',oStyle(p));ov.classList.toggle('orig',!!originOf(p));
   const lastCheck=pl.find(l=>l.analysis);
-  const tabsHtml=[['suivi','Suivi'],['entretien','Entretien'],['astuces','Astuces'],['photos','Photos']].map(([t,l])=>`<button role="tab" aria-selected="${tab===t}" data-tab="${t}">${l}</button>`).join('');
+  const tabsHtml=[['suivi','Suivi'],['portrait','Portrait'],['entretien','Entretien'],['astuces','Astuces'],['photos','Photos']].map(([t,l])=>`<button role="tab" aria-selected="${tab===t}" data-tab="${t}">${l}</button>`).join('');
   let inner='';
   if(tab==='suivi'){
     inner=(lastCheck?checkHtml(lastCheck.analysis,lastCheck.at):'')+
-    `<div class="hist">${pl.length?pl.slice(0,60).map(l=>`<div class="ev"><div class="dot ${esc(l.type)}">${esc((TYPES[l.type]||'?')[0])}</div><div><b>${esc(TYPES[l.type]||l.type)}</b> <small>${fmt(l.at)}${l.byName?' · par '+esc(l.byName):''}</small>${l.note?'<div>'+esc(l.note)+'</div>':''}</div></div>`).join(''):'<div class="empty">Aucun soin noté pour l\'instant.</div>'}</div>
+    `<div class="hist">${pl.length?pl.slice(0,60).map(l=>editLog===l.id?editHtml(l):`<div class="ev"><div class="dot ${esc(l.type)}">${esc((TYPES[l.type]||'?')[0])}</div><div style="flex:1;min-width:0"><b>${esc(TYPES[l.type]||l.type)}</b> <small>${fmtT(l.at)}${l.byName?' · par '+esc(l.byName):''}</small>${l.note?'<div>'+esc(l.note)+'</div>':''}</div><button class="mini edit" type="button" data-edit="${esc(l.id)}" aria-label="Modifier">${ic('pen')}Modifier</button></div>`).join(''):'<div class="empty">Aucun soin noté pour l\'instant.</div>'}</div>
     <form id="noteF" class="row2" style="align-items:end"><label>Ajouter une note<input type="text" id="noteT" placeholder="ex. Nouvelle feuille, tache jaune…"></label><button class="ghost" type="submit">Ajouter</button></form>`;
   }else if(tab==='entretien'){
     const facts=[['Lumière',c.lumiere],['Arrosage',`Environ tous les ${c.eau||s.w} jours en saison, moins souvent en hiver.`],['Humidité',c.humidite],['Température',c.temperature],['Engrais','Une fois par mois de mars à septembre, rien en hiver.'],['Toxicité',c.toxicite]].filter(f=>f[1]);
@@ -128,6 +157,13 @@ function renderPlant(){
       <label>Arroser tous les (jours)<input type="number" id="eWater" min="1" max="90" value="${esc(s.w)}"></label>
       <label>Engrais tous les (jours)<input type="number" id="eFert" min="7" max="365" value="${esc(+p.fertEvery||30)}"></label></div>
       <div class="acts"><button class="dark" type="submit">Enregistrer</button><button class="danger" type="button" id="delP">Supprimer la plante</button></div></form>`;
+  }else if(tab==='portrait'){
+    const po=PORTRAIT.find(p.species,p.family),pp=po||PORTRAIT.generic,o=originOf(p);
+    inner=`${o?`<div class="opays big">${flag(o)}Originaire de : ${esc(o.pays)}</div>`:''}
+    <h3>Histoire et anecdotes</h3><div class="story">${pp.h.map(t=>`<p>${esc(t)}</p>`).join('')}</div>
+    <div class="pw"><div class="pwc plus"><h3>${ic('up')}Points forts</h3><ul>${pp.f.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>
+    <div class="pwc minus"><h3>${ic('down')}Points faibles</h3><ul>${pp.w.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div></div>
+    ${po?'':'<div class="note">Portrait général : cette espèce n\'est pas encore dans la base de l\'app.</div>'}`;
   }else if(tab==='astuces'){
     const mine=(p.myTips||[]).map((t,i)=>`<li class="mine"><button class="del" data-deltip="${i}" aria-label="Retirer">Retirer</button>${esc(t.text||t)}</li>`).join('');
     inner=`<h3>Astuces pour ${esc(c.nom||p.species||p.name)}</h3><ul class="tips">${c.astuces.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
@@ -144,17 +180,48 @@ function renderPlant(){
     <div>${p.room?esc(p.room)+' · ':''}Arrosée ${ago(p.lastWatered)} · photo ${ago(p.lastPhoto)}</div>
     <div class="meter${s.waterIn<=0?' due':''}"><i style="width:${Math.max(0,Math.min(100,s.sinceW===null?0:s.waterIn/s.w*100))}%"></i></div>
     <div class="mtxt">${s.sinceW===null?'Pas encore arrosée':s.waterIn<=0?'À arroser maintenant':'Prochain arrosage dans '+s.waterIn+' j'}</div>
+    ${pl.some(l=>l.type==='arrosage')?`<button class="mini edit" type="button" data-editlast="arrosage">${ic('pen')}Modifier le dernier arrosage</button>`:''}
     </div></div>
     <div class="acts4"><button class="tile w" data-act="arrosage">${ic('drop')}Arrosée</button><button class="tile f" data-act="engrais">${ic('sprout')}Engrais</button><button class="tile r" data-act="rempotage">${ic('pot')}Rempotée</button><button class="tile ph" data-act="photo">${ic('cam')}Photo du mois</button><label class="tile g" for="gFile">${ic('pics')}Ajouter des photos</label><button class="tile d" data-act="diag">${ic('heart')}Diagnostic santé</button></div>
     <div class="tabs" role="tablist">${tabsHtml}</div>${inner}`;
   hydrate($('#pBody'));
 }
 
+/* ---------- modifier un soin ou une note ---------- */
+let editLog=null;
+const fmtT=ms=>fmt(ms)+' à '+new Date(ms).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+const toLocalInput=ms=>{const d=new Date(ms-new Date(ms).getTimezoneOffset()*60000);return d.toISOString().slice(0,16)};
+function editHtml(l){
+  return `<form class="ev editf" data-logid="${esc(l.id)}"><div class="dot ${esc(l.type)}">${esc((TYPES[l.type]||'?')[0])}</div><div style="flex:1;display:grid;gap:8px">
+    <b>Modifier : ${esc(TYPES[l.type]||l.type)}</b>
+    <label>Date et heure<input type="datetime-local" id="elAt" value="${toLocalInput(l.at)}" max="${toLocalInput(Date.now())}" required></label>
+    <label>Note<input type="text" id="elNote" value="${esc(l.note||'')}" placeholder="ex. arrosée à fond, engrais liquide…"></label>
+    <div class="acts"><button class="dark" type="submit">Enregistrer</button><button class="ghost" type="button" data-editcancel>Annuler</button><button class="danger" type="button" data-editdel>Supprimer</button></div></div></form>`;
+}
+const LASTF={arrosage:'lastWatered',engrais:'lastFertilized',rempotage:'lastRepotted',photo:'lastPhoto'};
+async function syncLast(plantId,type,changed){
+  const f=LASTF[type];if(!f)return;
+  const ats=logs.filter(l=>l.plantId===plantId&&l.type===type&&!(changed.del&&l.id===changed.id)).map(l=>l.id===changed.id?changed.at:l.at);
+  await fs.collection('plants').doc(plantId).update({[f]:ats.length?Math.max(...ats):null});
+}
+$('#pBody').addEventListener('submit',async e=>{
+  const f=e.target.closest('.editf');if(!f)return;e.preventDefault();
+  const l=logs.find(x=>x.id===f.dataset.logid);if(!l||!fs)return;
+  const at=new Date($('#elAt').value).getTime();
+  if(!at||at>Date.now()+60000)return toast('Choisissez une date passée.');
+  try{
+    await fs.collection('logs').doc(l.id).update({at,note:$('#elNote').value.trim(),editedBy:who(),editedAt:Date.now()});
+    await syncLast(l.plantId,l.type,{id:l.id,at});
+    editLog=null;toast('Modifié.');renderPlant();
+  }catch{toast('Échec, réessayez.')}
+});
+
 function checkHtml(a,at){
   const cls=a.niveau===0?'bon':a.niveau===2?'mal':'surv';
   return `<div class="ai"><div><span class="state ${cls}">${esc(a.etat||'Bilan')}</span> <small class="note">Bilan du ${fmt(at)}</small></div>
   ${(a.maladies||[]).length?`<div><b>Pl@ntNet détecte peut-être :</b><ul style="margin:4px 0 0;padding-left:20px">${a.maladies.map(m=>`<li>${esc(m.nom)} <span class="pct">${Math.round(m.score*100)} %</span></li>`).join('')}</ul></div>`:''}
   ${a.ia?`<div class="note">${esc(a.ia)}</div>`:''}
+  ${a.rempotage||a.engrais?`<div class="frg">${a.rempotage?`<div class="fr${a.rempotage.niv?' on':''}${a.rempotage.niv===2?' urg':''}">${ic('pot')}<div><b>Rempotage</b>${esc(a.rempotage.txt)}</div></div>`:''}${a.engrais?`<div class="fr${a.engrais.niv?' on':''}">${ic('sprout')}<div><b>Engrais</b>${esc(a.engrais.txt)}</div></div>`:''}</div>`:''}
   ${(a.besoins||[]).length?`<ul style="margin:0;padding-left:20px">${a.besoins.map(b=>`<li>${esc(b)}</li>`).join('')}</ul>`:''}</div>`;
 }
 
@@ -324,31 +391,52 @@ function openMonth(id){
   $('#mChecks').innerHTML=SYMPT.map(([k,l])=>`<label><input type="checkbox" value="${k}">${esc(l)}</label>`).join('');
   $('#mSave').disabled=true;show('#ovMonth');
 }
-function assess(box='#mChecks'){
+/* Rempotage et engrais : d'après les observations, les dates notées et la saison. */
+function feedRepot(p,sel){
+  const m=new Date().getMonth()+1,spring=m>=3&&m<=6;
+  const sinceR=days(p.lastRepotted||p.createdAt),sinceF=days(p.lastFertilized),fe=+p.fertEvery||30;
+  let r;
+  if(sel.includes('pourri'))r={niv:2,txt:'Rempotage urgent : dépotez, coupez les racines noires et rempotez en terreau sec, sans attendre le printemps.'};
+  else if(sel.includes('racines'))r={niv:1,txt:spring?'À rempoter maintenant : les racines sont à l\'étroit. Prenez un pot 2 à 4 cm plus large.':'À rempoter au printemps (mars à juin) : les racines sont à l\'étroit. D\'ici là, arrosez un peu plus souvent.'};
+  else if(p.lastRepotted&&sinceR>=730)r={niv:1,txt:`Dernier rempotage il y a ${Math.floor(sinceR/365)} ans : ${spring?'c\'est le bon moment pour lui donner un pot un peu plus grand et du terreau neuf.':'prévoyez-en un au printemps.'}`};
+  else if(!p.lastRepotted&&sinceR!==null&&sinceR>=365)r={niv:0,txt:'Aucun rempotage noté depuis plus d\'un an : vérifiez si des racines sortent par le fond du pot.'};
+  else r={niv:0,txt:'Pas besoin de rempoter pour l\'instant.'+(p.lastRepotted?` Dernier rempotage il y a ${sinceR} j.`:'')};
+  let f;
+  if(winter())f={niv:0,txt:'Pas d\'engrais en hiver (novembre à février) : la plante se repose.'};
+  else if(sel.includes('pourri')||sel.includes('humide'))f={niv:0,txt:'Pas d\'engrais pour l\'instant : réglez d\'abord l\'excès d\'eau.'};
+  else if(sel.includes('bruns')&&sinceF!==null&&sinceF<fe)f={niv:1,txt:'Pas d\'engrais : les pointes brunes peuvent venir d\'un excès de sels. Rincez le terreau à grande eau une fois.'};
+  else if(sinceF===null)f={niv:1,txt:'Engrais conseillé : aucun apport noté. Donnez un engrais pour plantes vertes à demi-dose.'};
+  else if(sinceF>=fe)f={niv:1,txt:`Engrais conseillé : le dernier date de ${sinceF} j (rythme prévu : tous les ${fe} j).`};
+  else f={niv:0,txt:`Pas besoin d'engrais : le dernier date de ${sinceF} j. Prochain dans environ ${fe-sinceF} j.`};
+  if(f.niv&&sel.includes('jaunes')&&!sel.includes('humide'))f.txt+=' Des feuilles qui jaunissent peuvent aussi signaler un manque de nutriments.';
+  return {rempotage:r,engrais:f};
+}
+function assess(box='#mChecks',plant=null){
   const sel=[...document.querySelectorAll(box+' input:checked')].map(i=>i.value);
   const items=SYMPT.filter(s=>sel.includes(s[0]));
   const lvl=Math.max(0,...items.map(s=>s[2]));
   const probs=items.filter(s=>s[2]>0);
   const besoins=probs.map(s=>s[3]);
   if(!probs.length)besoins.push(sel.includes('pousse')?'Elle pousse bien : continuez ainsi.':'Rien d\'anormal : gardez le même rythme.');
-  if(!winter()&&!probs.length)besoins.push('Saison de croissance : pensez à l\'engrais une fois par mois.');
   if(winter())besoins.push('En hiver, arrosez moins souvent et éloignez-la des radiateurs.');
-  return {etat:lvl===0?'Bon état':lvl===2?'Préoccupant':'À surveiller',niveau:lvl,observations:items.map(s=>s[1]).join(', '),besoins,symptomes:sel};
+  const fr=plant?feedRepot(plant,sel):{};
+  if(!plant&&!winter()&&!probs.length)besoins.push('Saison de croissance : pensez à l\'engrais une fois par mois.');
+  return {etat:lvl===0?'Bon état':lvl===2?'Préoccupant':'À surveiller',niveau:lvl,observations:items.map(s=>s[1]).join(', '),besoins,symptomes:sel,...fr};
 }
-$('#mChecks').addEventListener('change',()=>{$('#mAi').innerHTML=checkHtml(assess(),Date.now())});
+$('#mChecks').addEventListener('change',()=>{$('#mAi').innerHTML=checkHtml(assess('#mChecks',mPlant),Date.now())});
 $('#mFile').addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f||!mPlant)return;
   try{mData=await shrink(f)}catch{toast('Photo illisible, réessayez.');return}
   const pv=$('#mPrev');pv.src=mData;pv.classList.remove('hidden');$('#mSave').disabled=false;
   const prev=logs.filter(l=>l.plantId===mPlant.id&&l.photoId).sort((a,b)=>b.at-a.at)[0];
   if(prev){$('#mCmp').innerHTML=`<div class="note">Comparez avec la photo du ${fmt(prev.at)}</div><div class="cmp">${pimg(prev.photoId,'Photo précédente')}<img src="${mData}" alt="Nouvelle photo"></div>`;hydrate($('#mCmp'));pv.classList.add('hidden')}
-  $('#mAi').innerHTML=checkHtml(assess(),Date.now());
+  $('#mAi').innerHTML=checkHtml(assess('#mChecks',mPlant),Date.now());
 });
 $('#mSave').addEventListener('click',async e=>{
   if(!mPlant||!mData||!fs)return;
   const b=e.currentTarget;b.disabled=true;b.textContent='Enregistrement…';
   try{
-    const a=assess();
+    const a=assess('#mChecks',mPlant);
     const photoId=await savePhoto(mData,mPlant.id);
     await addLog(mPlant.id,'photo',{photoId,analysis:a,note:a.observations||''});
     if(a.symptomes.includes('humide')){const w=(+mPlant.waterEvery||7)+2;await fs.collection('plants').doc(mPlant.id).update({waterEvery:w});toast('Bilan enregistré. Arrosage passé à tous les '+w+' jours.')}
@@ -394,7 +482,7 @@ $('#dFile').addEventListener('change',async e=>{
 $('#dStrip').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;dPhotos.splice(+b.dataset.rm,1);dStripUpd()});
 $('#dRun').addEventListener('click',async()=>{
   if(!dPlant)return;
-  const a=assess('#dChecks');
+  const a=assess('#dChecks',dPlant);
   if(dPhotos.length&&cfg.key){
     $('#dAi').innerHTML='<div class="ai"><div><span class="spin"></span>Analyse des photos par Pl@ntNet…</div></div>';
     try{
@@ -447,6 +535,14 @@ $('#pBody').addEventListener('click',async e=>{
   const p=plants.find(x=>x.id===openId);if(!p)return;
   if(t.dataset.tab){tab=t.dataset.tab;renderPlant();return}
   if(t.dataset.act==='diag'){openDiag(p.id);return}
+  if(t.dataset.edit){editLog=t.dataset.edit;tab='suivi';renderPlant();$('#elAt')?.focus();return}
+  if(t.dataset.editlast){const l=logs.filter(x=>x.plantId===p.id&&x.type===t.dataset.editlast).sort((a,b)=>b.at-a.at)[0];if(l){editLog=l.id;tab='suivi';renderPlant();$('.editf')?.scrollIntoView({behavior:'smooth',block:'center'})}return}
+  if(t.hasAttribute('data-editcancel')){editLog=null;renderPlant();return}
+  if(t.hasAttribute('data-editdel')){
+    const l=logs.find(x=>x.id===editLog);if(!l)return;
+    if(!t.dataset.sure){t.dataset.sure=1;t.textContent='Confirmer la suppression';return}
+    try{await fs.collection('logs').doc(l.id).delete();await syncLast(l.plantId,l.type,{id:l.id,del:true});editLog=null;toast('Supprimé.');renderPlant()}catch{toast('Échec, réessayez.')}
+    return}
   if(t.id==='reidB'){reidentify(p);return}
   if(t.dataset.reid!=null){const r=reidRes[+t.dataset.reid];if(!r)return;const sp=r.species||{},sci=sp.scientificNameWithoutAuthor||'',fam=sp.family?.scientificNameWithoutAuthor||'';
     try{await fs.collection('plants').doc(p.id).update({species:sci,commonName:(sp.commonNames||[])[0]||'',family:fam});toast('Espèce mise à jour : '+sci)}catch{toast('Échec, réessayez.')}return}
@@ -473,26 +569,38 @@ $('#pBody').addEventListener('submit',async e=>{
 /* ---------- réglages ---------- */
 function openSettings(){
   $('#sName').value=cfg.name||'';$('#sKey').value=cfg.key||'';$('#sCode').value='';
+  const has=!!cfg.firebase;$('#sInvite').classList.toggle('hidden',!has);$('#sJoinT').textContent=has?'Changer de foyer':'Rejoindre un foyer';
+  if(has){const c=shortCode();$('#sCodeTxt').textContent=c;
+    try{const q=qrcode(0,'M');q.addData('nosplantes://foyer?c='+c);q.make();$('#sQr').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true})}catch{$('#sQr').innerHTML=''}}
+  $('#sApp').classList.toggle('hidden',!(NATIVE&&Android.shareApp));
   $('#sFb').value='';$('#sPid').value=cfg.firebase?.projectId||'';$('#sApi').value=cfg.firebase?.apiKey||'';
   $('#sVer').textContent=NATIVE?'Version '+(Android.version()||''):'';
   show('#ovSet');
 }
 $('#sCopy').addEventListener('click',async()=>{
-  if(!cfg.firebase)return toast('Rien à copier : ce téléphone n\'est pas encore configuré.');
-  const code=encodeCode(),ta=$('#sCode');ta.value=code;
-  try{await navigator.clipboard.writeText(code);toast('Code copié. Envoyez-le aux autres membres du foyer.')}
-  catch{ta.select();try{document.execCommand('copy');toast('Code copié.')}catch{toast('Sélectionnez le code et copiez-le.')}}
+  const code=shortCode();if(!code)return;
+  try{await navigator.clipboard.writeText(code);toast('Code copié.')}
+  catch{const r=document.createRange();r.selectNodeContents($('#sCodeTxt'));const s=getSelection();s.removeAllRanges();s.addRange(r);try{document.execCommand('copy');toast('Code copié.')}catch{toast('Appuyez longuement sur le code pour le copier.')}}
 });
+$('#sShare').addEventListener('click',()=>{
+  const code=shortCode();if(!code)return;
+  const msg=`Rejoins notre foyer dans l'app Nos plantes 🌿\nDans l'app : Réglages → « Rejoindre un foyer », puis colle tout ce message.\n\n${code}`;
+  if(NATIVE&&Android.shareText)Android.shareText(msg);else navigator.share?navigator.share({text:msg}).catch(()=>{}):toast('Copiez le code et envoyez-le.');
+});
+$('#sApp').addEventListener('click',()=>{if(!Android.shareApp())toast('Impossible de préparer le fichier, réessayez.')});
+$('#sScan').addEventListener('click',scanCode);
 $('#sImport').addEventListener('click',()=>{
-  const o=decodeCode($('#sCode').value);if(!o)return toast('Ce code n\'est pas valide.');
-  cfg={...cfg,firebase:o.f,key:o.k||'',name:$('#sName').value.trim()};save('cfg',cfg);toast('Foyer configuré.');location.reload();
+  const o=findCode($('#sCode').value);
+  if(!o)return toast('Code introuvable. Collez le code qui commence par NP1, ou tout le message reçu.');
+  joinHouse(o);
 });
 $('#sForm').addEventListener('submit',e=>{
   e.preventDefault();
+  const joined=findCode($('#sCode').value);if(joined){joinHouse(joined);return}
   const fbTxt=$('#sFb').value.trim();
   const clean=v=>v.replace(/[\s"'`,;]/g,'');
   const pid=clean($('#sPid').value).toLowerCase(),api=clean($('#sApi').value);
-  let fb=null;
+  let fb=cfg.firebase||null;
   if(fbTxt){fb=parseFirebase(fbTxt);if(!fb)return toast('Le bloc firebaseConfig n\'a pas pu être lu. Utilisez plutôt les deux champs.')}
   else if(pid||api){
     if(!pid||!api)return toast('Remplissez les deux champs Firebase : l\'identifiant du projet et la clé API Web.');
@@ -588,14 +696,16 @@ renderDay();
 
 $('#homeBtn').addEventListener('click',()=>{closeAll();window.scrollTo({top:0,behavior:'smooth'})});
 $('#setBtn').addEventListener('click',openSettings);
-$('#grid').addEventListener('click',e=>{const c=e.target.closest('[data-open]');if(!c)return;openId=c.dataset.open;tab='suivi';show('#ovPlant');renderPlant()});
+$('#grid').addEventListener('click',e=>{const c=e.target.closest('[data-open]');if(!c)return;openId=c.dataset.open;tab='suivi';editLog=null;show('#ovPlant');renderPlant()});
 $('#todo').addEventListener('click',e=>{const b=e.target.closest('[data-task]');if(b)quick(b.dataset.id,b.dataset.task)});
 $('#q').addEventListener('input',render);$('#roomF').addEventListener('change',render);
 
 /* ---------- démarrage ---------- */
 (async()=>{
+  if(NATIVE&&Android.takeLink){const l=Android.takeLink();if(l){const o=findCode(decodeURIComponent(l));if(o&&(!cfg.firebase||o.f.projectId!==cfg.firebase.projectId||o.f.apiKey!==cfg.firebase.apiKey)){joinHouse(o);return}}}
   if(!cfg.firebase){
-    $('#todo').innerHTML='<div class="empty">Bienvenue ! Touchez « Réglages » en bas de l\'écran pour configurer l\'app : collez le code du foyer reçu d\'un autre membre, ou la configuration Firebase si vous êtes le premier.</div>';
+    $('#todo').innerHTML=`<div class="box join welcome"><h3>Bienvenue dans Nos plantes 🌿</h3><div>Un membre du foyer utilise déjà l'app ? Scannez le QR code affiché dans ses Réglages, ou collez le code qu'il vous a envoyé.</div><button class="primary big" type="button" id="wScan">Scanner le QR code</button><button class="ghost" type="button" id="wSet">Coller un code ou configurer</button></div>`;
+    $('#wScan').addEventListener('click',scanCode);$('#wSet').addEventListener('click',openSettings);
     $('#grid').innerHTML='';return;
   }
   $('#todo').innerHTML='<div class="empty"><span class="spin"></span>Connexion au foyer…</div>';
