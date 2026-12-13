@@ -1,0 +1,16 @@
+https://news.google.com/rss/search?q=plantes+d%27int%C3%A9rieur+OR+botanique+OR+jardinage&hl=fr&gl=FR&ceid=FR:fr
+https://www.futura-sciences.com/rss/planete/actualites.xml
+https://www.sciencesetavenir.fr/nature-environnement/rss.xml
+https://www.gerbeaud.com/rss.php
+https://www.gerbeaud.com/rss/actualites.xml
+https://www.rustica.fr/rss.xml
+https://www.jardiner-malin.fr/feed
+https://www.detentejardin.com/rss.xml
+https://www.hortus-focus.fr/feed/
+https://www.mnhn.fr/fr/rss.xml
+https://lejournal.cnrs.fr/rss
+https://www.consoglobe.com/jardin/feed
+https://www.binette-et-jardin.com/feed/
+https://www.lemonde.fr/biodiversite/rss_full.xml
+https://www.franceinter.fr/rss/emissions/la-main-verte.xml
+https://www.jardinsdefrance.org/feed/
