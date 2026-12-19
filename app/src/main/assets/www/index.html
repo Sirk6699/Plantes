@@ -293,6 +293,65 @@ main.reorder>section.dragging{border-style:solid;background:var(--mist)}
 .rebar{position:fixed;left:12px;right:12px;bottom:calc(100px + env(safe-area-inset-bottom));z-index:16;background:var(--ink);color:var(--bg);border-radius:20px;padding:10px 10px 10px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 10px 30px rgb(0 0 0/.3)}
 .rebar span{flex:1;font-size:14px}
 .sortw{display:flex;gap:8px;flex-wrap:wrap;width:100%}
+
+/* --- v10 --- */
+.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.nav .it{align-content:center;min-height:60px}
+.nav .it .ic{width:34px;height:34px}
+.nav .it:active{background:var(--mist)}
+/* entête : toujours sur une seule rangée, même avec un grand texte */
+.stats{flex-wrap:nowrap;gap:8px}
+.stats div{flex:1 1 0;min-width:0;padding:10px 10px;overflow:hidden}
+.stats b{font-size:26px}
+.stats span{display:block;font-size:13px;line-height:1.15;overflow-wrap:anywhere;hyphens:auto}
+/* arrosage : icône au lieu du texte « À arroser » */
+.chip .thirst{width:20px;height:20px;stroke-width:2.4}
+.chip.due{padding:4px 8px 4px 6px}
+.badge.rp{left:auto;right:10px;padding:4px;display:grid;place-items:center;background:#c0612f;color:#fff}
+.badge.rp .ic{width:20px;height:20px}
+.ib.r{background:#fbe3d3;color:#7a3416}
+@media(prefers-color-scheme:dark){.ib.r{background:#3d2a1e;color:#f3d6c2}}
+/* zone du nom : couleur d'origine en translucide (couleur du thème par défaut) */
+.card.orig .body{background:linear-gradient(135deg,var(--ot),var(--ot2))}
+.sheet.orig .shead{background:linear-gradient(180deg,var(--ot),var(--ot2)),var(--bg)}
+.stip .se{flex:none;width:30px;text-align:center}
+body.no-origin .card.orig .body{background:none}
+body.no-origin .sheet.orig .shead{background:var(--bg)}
+/* saisons */
+.seg.wrap{flex-wrap:wrap}
+.seg.wrap button{flex:1 1 auto}
+.scard{border-radius:20px;padding:14px 16px;display:grid;gap:10px;background:var(--card);border:1px solid var(--line)}
+.scard ul{margin:0;padding-left:20px;display:grid;gap:4px;line-height:1.4}
+.s-hiver{background:linear-gradient(135deg,#e3eef8,var(--card) 70%);border-left:6px solid #5b9bd5}
+.s-printemps{background:linear-gradient(135deg,#e2f4e1,var(--card) 70%);border-left:6px solid #4caf50}
+.s-ete{background:linear-gradient(135deg,#fff2cc,var(--card) 70%);border-left:6px solid #f2b705}
+.s-automne{background:linear-gradient(135deg,#fbe4d2,var(--card) 70%);border-left:6px solid #d9772b}
+@media(prefers-color-scheme:dark){.s-hiver{background:linear-gradient(135deg,#17283a,var(--card) 70%)}.s-printemps{background:linear-gradient(135deg,#183019,var(--card) 70%)}.s-ete{background:linear-gradient(135deg,#3a3010,var(--card) 70%)}.s-automne{background:linear-gradient(135deg,#3a2414,var(--card) 70%)}}
+.sadj{display:flex;gap:8px;align-items:center;font-weight:600}
+.sadj .ic{width:22px;height:22px;color:#2a8fd6}
+.seas{display:grid;gap:8px;margin-bottom:14px}
+.seas h3{margin:0 0 2px}
+.stip{display:flex;gap:10px;align-items:flex-start;background:var(--mist);border-radius:14px;padding:10px 12px;line-height:1.4}
+.stip b{display:block}
+.stip .se{font-size:22px;line-height:1}
+.rpbox{display:flex;gap:10px;align-items:flex-start;border-radius:14px;padding:10px 12px;margin-bottom:14px;background:var(--mist)}
+.rpbox>div{flex:1;min-width:0;display:grid;gap:4px}
+.rpbox.du{background:#fbe3d3}.rpbox.bientot{background:#fdf1d6}
+@media(prefers-color-scheme:dark){.rpbox.du{background:#3d2a1e}.rpbox.bientot{background:#3a3010}}
+.repf{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.repf label{flex:1 1 180px}
+.repf input{min-height:44px;border:1px solid var(--line);border-radius:12px;padding:6px 10px;background:var(--card);color:var(--ink);font-size:16px}
+.dbbox{display:grid;gap:8px;margin-top:14px}
+.dbn{margin-top:10px}
+.zres{display:grid;gap:6px}
+.zres button{text-align:left;justify-content:flex-start}
+/* premiers réglages */
+.wiz{display:grid;gap:12px}
+.wiz .big{min-height:64px;font-size:18px}
+.wiz ol{margin:0;padding-left:22px;display:grid;gap:10px;line-height:1.45}
+.wiz a{color:var(--leaf2);font-weight:700}
+.wiz .ok{color:#1f8a4c;font-weight:700}.wiz .ko{color:#b4441f;font-weight:700}
+.wiz details summary{min-height:44px;display:flex;align-items:center;font-weight:600}
 </style>
 </head>
 <body>
@@ -312,6 +371,11 @@ main.reorder>section.dragging{border-style:solid;background:var(--mist)}
     <div class="rbar"><svg class="ic grip" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3.4"/></svg><b>La découverte du jour</b><button type="button" data-mv="-1" aria-label="Monter">↑</button><button type="button" data-mv="1" aria-label="Descendre">↓</button></div>
     <h2>La découverte du jour</h2>
     <div id="dayCard"></div>
+  </section>
+  <section id="seasonS" class="hidden" data-sec="season">
+    <div class="rbar"><svg class="ic grip" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3.4"/></svg><b>La saison</b><button type="button" data-mv="-1" aria-label="Monter">↑</button><button type="button" data-mv="1" aria-label="Descendre">↓</button></div>
+    <h2 id="seasonT">La saison</h2>
+    <div id="seasonCard"></div>
   </section>
   <section id="todoS" data-sec="todo">
     <div class="rbar"><svg class="ic grip" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3.4"/></svg><b>À faire aujourd'hui</b><button type="button" data-mv="-1" aria-label="Monter">↑</button><button type="button" data-mv="1" aria-label="Descendre">↓</button></div>
@@ -459,6 +523,22 @@ main.reorder>section.dragging{border-style:solid;background:var(--mist)}
         <div class="note">Astuce : un appui long sur un titre de l'accueil permet aussi de déplacer les blocs, et un appui long sur une plante de changer sa place.</div>
         <button class="ghost" type="button" id="uReset">Revenir à l'affichage d'origine</button>
       </section>
+      <section class="box seasonb" id="sSeason">
+        <h3>Saisons, météo et base de plantes</h3>
+        <label class="tog">Adapter l'arrosage et les conseils à la saison<input type="checkbox" id="zOn"></label>
+        <div class="plab">Hémisphère</div><div class="seg" id="zHemi" role="group" aria-label="Hémisphère"></div>
+        <div class="plab">Saison</div><div class="seg wrap" id="zForce" role="group" aria-label="Saison"></div>
+        <div class="note" id="zNow"></div>
+        <label class="tog">Ajuster selon la météo locale<input type="checkbox" id="zMeteo"></label>
+        <div id="zCityBox" class="hidden">
+          <div class="row2" style="align-items:end"><label>Votre ville<input type="text" id="zCity" placeholder="ex. Lyon" autocomplete="off"></label><button class="ghost" type="button" id="zFind">Chercher</button></div>
+          <div id="zRes" class="zres"></div>
+          <div class="note" id="zCityNow"></div>
+          <div class="note">Météo gratuite Open-Meteo. Seule la position de la ville choisie est envoyée, rien d'autre.</div>
+        </div>
+        <label>Clé de la base de plantes Perenual (facultative)<input type="text" id="zKey" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="ex. sk-…"></label>
+        <div class="note">Gratuite : créez un compte sur <a href="https://perenual.com/user/developer" target="_blank" rel="noopener">perenual.com</a>, puis copiez votre clé API (« API Key ») ici. Sans clé, l'app utilise sa propre base.</div>
+      </section>
       <section class="box invite hidden" id="sInvite">
         <h3>Inviter un membre du foyer</h3>
         <div class="note">Sur l'autre téléphone, ouvrez Réglages puis touchez « Scanner le QR code ». Ou envoyez-lui le code par message.</div>
@@ -466,6 +546,14 @@ main.reorder>section.dragging{border-style:solid;background:var(--mist)}
         <code class="hcode" id="sCodeTxt"></code>
         <div class="acts"><button class="primary" type="button" id="sShare">Envoyer le code</button><button class="ghost" type="button" id="sCopy">Copier</button></div>
         <button class="ghost" type="button" id="sApp">Partager l'app (fichier APK)</button>
+        <details id="sFriends"><summary style="min-height:44px;display:flex;align-items:center;font-weight:600">Créer un foyer pour des amis</summary>
+          <div class="sbody" style="padding:8px 0 0">
+            <div class="note">Vos amis auront leur propre liste de plantes, séparée de la vôtre, sans rien configurer : ils scannent ce QR code et c'est prêt. Leurs données sont hébergées sur votre Firebase (gratuit).</div>
+            <label class="tog">Partager aussi ma clé Pl@ntNet (reconnaissance)<input type="checkbox" id="sFKey" checked></label>
+            <button class="primary" type="button" id="sFNew">Créer le foyer et afficher son QR code</button>
+            <div id="sFOut" class="hidden"><div class="qr" id="sFQr" aria-label="QR code du nouveau foyer"></div><code class="hcode" id="sFTxt"></code>
+              <button class="primary" type="button" id="sFShare">Envoyer ce code</button></div>
+          </div></details>
       </section>
       <section class="box join" id="sJoin">
         <h3 id="sJoinT">Rejoindre un foyer</h3>
@@ -492,17 +580,18 @@ main.reorder>section.dragging{border-style:solid;background:var(--mist)}
 </div>
 
 <nav class="nav" aria-label="Navigation">
-  <button class="it" id="homeBtn" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg><span>Accueil</span></button>
-  <button class="it" id="discBtn" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.6 1 2.5h6c0-.9.2-1.7 1-2.5A6 6 0 0 0 12 3z"/></svg><span>Découvertes</span></button>
+  <button class="it" id="homeBtn" type="button" aria-label="Accueil" title="Accueil"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg><span class="sr">Accueil</span></button>
+  <button class="it" id="discBtn" type="button" aria-label="Découvertes" title="Découvertes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.6 1 2.5h6c0-.9.2-1.7 1-2.5A6 6 0 0 0 12 3z"/></svg><span class="sr">Découvertes</span></button>
   <div class="fabw"><label class="fab" for="quickFile" id="fab" aria-label="Ajouter une plante"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg></label><span class="fabl">Ajouter</span><input type="file" id="quickFile" accept="image/*" capture="environment" class="hidden"></div>
-  <button class="it" id="newsBtn" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M7 9h7M7 12h7M7 15h4"/></svg><span>Actualités</span></button>
-  <button class="it" id="setBtn" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span>Réglages</span></button>
+  <button class="it" id="newsBtn" type="button" aria-label="Actualités" title="Actualités"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M7 9h7M7 12h7M7 15h4"/></svg><span class="sr">Actualités</span></button>
+  <button class="it" id="setBtn" type="button" aria-label="Réglages" title="Réglages"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span class="sr">Réglages</span></button>
 </nav>
 <div id="toast" role="status"></div>
 <script src="lib/firebase-app-compat.js"></script>
 <script src="lib/firebase-auth-compat.js"></script>
 <script src="lib/firebase-firestore-compat.js"></script>
 <script src="care.js"></script>
+<script src="season.js"></script>
 <script src="discover.js"></script>
 <script src="portrait.js"></script>
 <script src="lib/qrcode.js"></script>

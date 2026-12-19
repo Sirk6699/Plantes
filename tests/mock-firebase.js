@@ -37,7 +37,8 @@
         if (!cur) throw {code: 'not-found'};
         col(name).set(id, {...cur, ...JSON.parse(JSON.stringify(d))}); notify(name);
       },
-      delete: async () => { col(name).delete(id); notify(name); }
+      delete: async () => { col(name).delete(id); notify(name); },
+      collection: sub => fs.collection(name + '/' + id + '/' + sub)
     };
   }
   const fs = {

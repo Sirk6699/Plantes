@@ -32,16 +32,20 @@ function parseFirebase(txt){
 const encodeCode=()=>btoa(unescape(encodeURIComponent(JSON.stringify({f:cfg.firebase,k:cfg.key}))));
 /* Code du foyer court : NP1.<projet>.<clé API Web>.<clé Pl@ntNet>. Uniquement des lettres, chiffres, points et tirets,
    pour résister au copier-coller dans les messageries. On le retrouve même au milieu d'un message. */
-const shortCode=()=>cfg.firebase?`NP1.${cfg.firebase.projectId}.${cfg.firebase.apiKey}.${cfg.key||''}`:'';
+/* ~<foyer> à la fin : foyer séparé hébergé sur le même projet Firebase (foyers/<id>/…). */
+const shortCode=(house=cfg.house,key=cfg.key)=>cfg.firebase?`NP1.${cfg.firebase.projectId}.${cfg.firebase.apiKey}.${key||''}${house?'~'+house:''}`:'';
+/* données du foyer : à la racine pour les foyers d'origine, sous foyers/<id> pour les foyers créés ensuite */
+const col=n=>cfg.house?fs.collection('foyers').doc(cfg.house).collection(n):fs.collection(n);
+const newHouseId=()=>{const a=new Uint8Array(12);crypto.getRandomValues(a);return [...a].map(x=>'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x%56]).join('')};
 function findCode(t){
   const s=String(t||'').replace(/\s+/g,'');
-  const m=s.match(/NP1\.([a-z0-9-]{4,})\.(AIza[\w-]{35})(?:\.([A-Za-z0-9]{10,}))?/);
-  if(m)return {f:{apiKey:m[2],projectId:m[1],authDomain:m[1]+'.firebaseapp.com'},k:m[3]||''};
+  const m=s.match(/NP1\.([a-z0-9-]{4,})\.(AIza[\w-]{35})(?:\.([A-Za-z0-9]{10,}))?(?:\.?~([A-Za-z0-9]{8,}))?/);
+  if(m)return {f:{apiKey:m[2],projectId:m[1],authDomain:m[1]+'.firebaseapp.com'},k:m[3]||'',h:m[4]||''};
   const tok=(s.match(/[A-Za-z0-9+/=_-]{40,}/g)||[]);for(const x of tok){const o=decodeCode(x.replace(/-/g,'+').replace(/_/g,'/'));if(o)return o}
   return null;
 }
 function joinHouse(o){
-  cfg={...cfg,firebase:o.f,key:o.k||cfg.key||'',name:($('#sName')?.value||cfg.name||'').trim()};save('cfg',cfg);
+  cfg={...cfg,firebase:o.f,key:o.k||cfg.key||'',house:o.h||'',name:($('#sName')?.value||$('#wName')?.value||cfg.name||'').trim()};save('cfg',cfg);
   toast('Foyer rejoint ! Connexion…');setTimeout(()=>location.reload(),700);
 }
 window.__importLink=t=>{const o=findCode(decodeURIComponent(String(t)));if(o)joinHouse(o);else toast('Ce lien d\'invitation n\'est pas valide.')};
@@ -64,19 +68,23 @@ const startOfDay=ms=>{const d=new Date(ms);d.setHours(0,0,0,0);return d.getTime(
 const days=ms=>ms?Math.floor((startOfDay(Date.now())-startOfDay(ms))/DAY):null;
 const fmt=ms=>new Date(ms).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:new Date(ms).getFullYear()!==new Date().getFullYear()?'numeric':undefined});
 const ago=ms=>{const d=days(ms);return d===null?'jamais':d===0?"aujourd'hui":d===1?'hier':'il y a '+d+' jours'};
-const winter=()=>{const m=new Date().getMonth();return m>=10||m<=1};
+const winter=()=>SEASON.get().on?SEASON.current()==='hiver':(m=>m>=10||m<=1)(new Date().getMonth());
+const metaOf=p=>CARE.meta(p.species,p.family);
+/* intervalle d'arrosage du moment : base choisie pour la plante × saison × météo */
+const every=p=>{const b=+p.waterEvery||7;return Math.max(1,Math.round(b*SEASON.factor(metaOf(p))))};
 const dname=p=>(p&&(p.nickname||p.name))||'la plante';
 const pimg=(id,alt='')=>id?`<img data-photo="${esc(id)}" alt="${esc(alt)}">`:LEAF;
 
 function status(p){
-  const w=+p.waterEvery||7,f=+p.fertEvery||30;
+  const base=+p.waterEvery||7,w=every(p),f=+p.fertEvery||30;
   const sinceW=p.lastWatered?days(p.lastWatered):null;
   const waterIn=sinceW===null?0:w-sinceW;
   const sinceP=p.lastPhoto?days(p.lastPhoto):null;
   const photoDue=sinceP===null||sinceP>=30;
   const sinceF=p.lastFertilized?days(p.lastFertilized):null;
   const fertDue=!winter()&&sinceF!==null&&sinceF>=f;
-  return {w,waterIn,sinceW,photoDue,sinceP,fertDue};
+  const rp=SEASON.repot(p,metaOf(p));
+  return {w,base,waterIn,sinceW,photoDue,sinceP,fertDue,repot:rp,repotDue:rp.state==='du'};
 }
 
 async function hydrate(root=document){
@@ -85,7 +93,7 @@ async function hydrate(root=document){
     const c=photoCache[id];
     if(typeof c==='string'){if(c)im.src=c;continue}
     if(c||!fs)continue; // chargement déjà en cours
-    photoCache[id]=fs.collection('photos').doc(id).get().then(s=>s.exists?s.data().data:'').catch(()=>'').then(v=>{
+    photoCache[id]=col('photos').doc(id).get().then(s=>s.exists?s.data().data:'').catch(()=>'').then(v=>{
       photoCache[id]=v;
       if(v)document.querySelectorAll(`img[data-photo="${CSS.escape(id)}"]`).forEach(i=>{if(!i.getAttribute('src'))i.src=v});
     });
@@ -95,7 +103,7 @@ async function hydrate(root=document){
 /* ---------- réservoir d'eau : plein juste après l'arrosage, il baisse jusqu'au prochain ---------- */
 function waterLevel(p){
   if(!p.lastWatered)return 0;
-  const due=startOfDay(p.lastWatered)+(+p.waterEvery||7)*DAY;
+  const due=startOfDay(p.lastWatered)+every(p)*DAY;
   return Math.max(0,Math.min(1,(due-Date.now())/Math.max(DAY,due-p.lastWatered)));
 }
 let tankN=0;const lvlShown={};
@@ -127,10 +135,11 @@ function render(){
   const tasks=[];
   water.forEach(([p,s])=>tasks.push({p,kind:'arrosage',late:s.waterIn<0,txt:s.sinceW===null?'Pas encore arrosée dans l\'app':s.waterIn<0?`Arrosage en retard de ${-s.waterIn} j`:'À arroser aujourd\'hui',btn:'Arrosée',i:'drop',c:'w'}));
   fert.forEach(([p])=>tasks.push({p,kind:'engrais',txt:`Engrais : dernier ${ago(p.lastFertilized)}`,btn:'Engrais',i:'sprout',c:'f'}));
+  if(SEASON.current()==='printemps')st.filter(([,s])=>s.repotDue).forEach(([p])=>tasks.push({p,kind:'rempotage',txt:'Rempotage conseillé ce printemps',btn:'Rempotée',i:'pot',c:'r'}));
   photos.forEach(([p,s])=>tasks.push({p,kind:'photo',txt:s.sinceP===null?'Première photo du mois':`Photo du mois : dernière ${ago(p.lastPhoto)}`,btn:'Photo',i:'cam',c:'ph'}));
   $('#todo').innerHTML=!plants.length?`<div class="empty cta"><label class="big" for="quickFile" aria-label="Ajouter une plante">${ic('cam')}</label><b>Ajoutez votre première plante</b><span>Prenez-la en photo : l'app reconnaît l'espèce toute seule.</span></div>`
     :!tasks.length?'<div class="empty">Rien à faire aujourd\'hui. Toutes les plantes sont à jour.</div>'
-    :tasks.map(t=>`<div class="task${t.late?' late':''}${originOf(t.p)?' orig':''}" style="${oStyle(t.p)}">${t.p.photoId?pimg(t.p.photoId):'<div style="width:64px;height:64px;border-radius:16px;background:var(--mist)">'+LEAF+'</div>'}
+    :tasks.map(t=>`<div class="task${t.late?' late':''} orig" style="${oStyle(t.p)}">${t.p.photoId?pimg(t.p.photoId):'<div style="width:64px;height:64px;border-radius:16px;background:var(--mist)">'+LEAF+'</div>'}
       <div><b>${esc(dname(t.p))}</b><div class="what">${esc(t.txt)}${t.p.room?' · '+esc(t.p.room):''}</div></div>
       <button class="ib ${t.c}" data-task="${t.kind}" data-id="${esc(t.p.id)}">${ic(t.i)}${t.btn}</button></div>`).join('');
   const q=$('#q').value.trim().toLowerCase(),room=rf.value;
@@ -138,28 +147,57 @@ function render(){
   const list=st.filter(([p])=>(!room||p.room===room)&&(!q||(p.name+' '+(p.nickname||'')+' '+(p.species||'')+' '+(p.room||'')).toLowerCase().includes(q))).sort(sorter());
   $('#grid').innerHTML=list.map(([p,s])=>{
     const o=originOf(p);
-    return `<button class="card${o?' orig':''}" style="${oStyle(p)}" data-open="${esc(p.id)}"><div class="pic">${pimg(p.photoId,p.name)}${s.photoDue?'<span class="badge">Photo du mois</span>':''}${health[p.id]?.analysis?.niveau>0?`<span class="badge hb${health[p.id].analysis.niveau>1?' bad':''}">${esc(health[p.id].analysis.etat)}</span>`:''}<span class="chip${s.waterIn<=0?' due':''}">${tank(p,'c')}${s.sinceW===null||s.waterIn<=0?'À arroser':s.waterIn+' j'}</span></div>
+    return `<button class="card orig" style="${oStyle(p)}" data-open="${esc(p.id)}"><div class="pic">${pimg(p.photoId,p.name)}${s.photoDue?'<span class="badge">Photo du mois</span>':''}${health[p.id]?.analysis?.niveau>0?`<span class="badge hb${health[p.id].analysis.niveau>1?' bad':''}">${esc(health[p.id].analysis.etat)}</span>`:''}${s.repotDue?`<span class="badge rp" title="À rempoter" aria-label="À rempoter">${ic('pot')}</span>`:''}<span class="chip${s.waterIn<=0?' due':''}" aria-label="${s.waterIn<=0?'À arroser':'Prochain arrosage dans '+s.waterIn+' jours'}">${tank(p,'c')}${s.waterIn<=0?`<svg class="ic thirst" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s-6 6.5-6 11a6 6 0 0 0 12 0c0-4.5-6-11-6-11z"/><path d="M12 9.5v4.5M12 17h.01"/></svg>`:s.waterIn+' j'}</span></div>
     <div class="body">${o?`<div class="ostripe"></div>`:''}<h3>${esc(dname(p))}</h3>${p.nickname&&p.nickname!==p.name?`<span class="nick">${esc(p.name)}</span>`:''}${o?`<div class="opays">${flag(o)}${esc(o.pays)}</div>`:''}<div class="sp">${esc(p.species||'Espèce inconnue')}${p.room?' · <span style="font-style:normal">'+esc(p.room)+'</span>':''}</div>
-    <div class="mtxt">Tous les ${s.w} jours</div></div></button>`}).join('')
+    <div class="mtxt">Tous les ${s.w} jours${s.w!==s.base?' · '+SEASON.NAMES[SEASON.current()][1]:''}</div></div></button>`}).join('')
     ||(plants.length?'<div class="empty">Aucune plante ne correspond.</div>':'');
-  hydrate();animateTanks($('#grid'));
+  hydrate();animateTanks($('#grid'));renderSeason();
   if(openId)renderPlant();
-  if(NATIVE)try{Android.saveSchedule(JSON.stringify(plants.map(p=>({name:dname(p),lastWatered:p.lastWatered||0,waterEvery:+p.waterEvery||7,lastPhoto:p.lastPhoto||0}))))}catch{}
+  if(NATIVE)try{Android.saveSchedule(JSON.stringify(plants.map(p=>({name:dname(p),lastWatered:p.lastWatered||0,waterEvery:every(p),lastPhoto:p.lastPhoto||0}))))}catch{}
 }
 
 const rgba=(hex,a)=>{const n=parseInt(hex.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${a})`};
-function originOf(p){return CARE.origin(p.species,p.family)}
-function oStyle(p){const o=originOf(p);if(!o)return '';const c=o.couleurs.filter(x=>x.toLowerCase()!=='#ffffff');const a=c[0]||'#2f7a52',b=c[1]||a;
-  return `--o1:${a};--o2:${b};--ot:${rgba(a,.13)};--ot2:${rgba(b,.10)};--ostripe:linear-gradient(90deg,${o.couleurs.map((x,i,arr)=>`${x} ${i/arr.length*100}% ${(i+1)/arr.length*100}%`).join(',')})`}
+/* origine : base embarquée (genre, nom courant, famille), sinon pays trouvé par la base Perenual */
+function originOf(p){return CARE.origin(p.species,p.family)||(p.db&&p.db.origine&&p.db.origine.length?CARE.flagOf(p.db.origine.join(' ')):null)}
+/* couleur par défaut (celle du thème) pour les plantes dont l'origine est inconnue */
+const defCol=()=>((THEMES[ui.theme]||THEMES.foret)[1].leaf2);
+function oStyle(p){const o=originOf(p);const c=o?o.couleurs.filter(x=>x.toLowerCase()!=='#ffffff'):[defCol()];const a=c[0]||defCol(),b=c[1]||a;
+  const cols=o?o.couleurs:[a];
+  return `--o1:${a};--o2:${b};--ot:${rgba(a,.24)};--ot2:${rgba(b,.14)};--ostripe:linear-gradient(90deg,${cols.map((x,i,arr)=>`${x} ${i/arr.length*100}% ${(i+1)/arr.length*100}%`).join(',')})`}
 const flag=o=>o?`<span class="flag" style="background:linear-gradient(90deg,${o.couleurs.map((x,i,arr)=>`${x} ${i/arr.length*100}% ${(i+1)/arr.length*100}%`).join(',')})"></span>`:'';
 function careOf(p){return p.care&&p.care.lumiere?p.care:CARE.find(p.species,p.family)||CARE.generic}
+
+/* ---------- fiche de la base Perenual (optionnelle) ---------- */
+let dbBusy=false;
+function dbHtml(p){
+  const key=!!SEASON.get().pkey,db=p.db;
+  if(!key&&!db)return '<div class="note dbn">Fiche encore plus précise possible avec la base de plantes Perenual (clé gratuite) : Réglages → Saisons, météo et base de plantes.</div>';
+  if(db&&db.none)return `<div class="note dbn">La base Perenual ne connaît pas cette espèce.${key?' <button class="mini" type="button" id="dbGo">Réessayer</button>':''}</div>`;
+  if(!db)return `<button class="ghost" type="button" id="dbGo"${dbBusy?' disabled':''}>${dbBusy?'Recherche…':'Compléter avec la base Perenual'}</button>`;
+  const yes=v=>v===1||v===true?'oui':v===0||v===false?'non':'?';
+  const rows=[['Nom dans la base',db.name+(db.common?' ('+db.common+')':'')],['Besoin en eau',db.eauFr||db.eau],['Arrosage conseillé',db.jours?`tous les ${db.jours[0]===db.jours[1]?db.jours[0]:db.jours[0]+' à '+db.jours[1]} jours`:''],
+    ['Lumière',db.soleil.join(', ')],['Origine',(db.origine||[]).join(', ')],['Toxique pour les animaux',db.toxAnimaux==null?'':yes(db.toxAnimaux)],['Pousse',{High:'rapide',Moderate:'moyenne',Low:'lente'}[db.pousse]||'']].filter(r=>r[1]);
+  return `<div class="dbbox"><h3>Base de plantes Perenual</h3><div class="facts">${rows.map(([k,v])=>`<div class="fact"><b>${k}</b>${esc(v)}</div>`).join('')}</div>
+    ${db.jours?`<button class="mini" type="button" id="dbUse">Utiliser ${Math.round((db.jours[0]+db.jours[1])/2)} jours comme base d'arrosage</button>`:''}<div class="note">Données du ${fmt(db.at)}, en anglais à l'origine. <button class="mini" type="button" id="dbGo">Mettre à jour</button></div></div>`;
+}
+$('#pBody').addEventListener('click',async e=>{
+  const p=plants.find(x=>x.id===openId);if(!p||!fs)return;
+  if(e.target.id==='dbGo'){
+    if(!p.species)return toast('Indiquez d\'abord l\'espèce de la plante.');
+    dbBusy=true;renderPlant();
+    try{const db=await SEASON.perenual(p.species);await col('plants').doc(p.id).update({db});toast(db.none?'Espèce introuvable dans la base.':'Fiche complétée.')}
+    catch(err){toast(/401|403|HTTP 4/.test(String(err.message))?'La clé Perenual est refusée ou le quota du jour est atteint.':'Base Perenual injoignable. Réessayez plus tard.')}
+    dbBusy=false;renderPlant();
+  }
+  if(e.target.id==='dbUse'&&p.db&&p.db.jours){const v=Math.round((p.db.jours[0]+p.db.jours[1])/2);await col('plants').doc(p.id).update({waterEvery:v});toast(`Base d'arrosage : tous les ${v} jours.`)}
+});
 
 function renderPlant(){
   const p=plants.find(x=>x.id===openId);
   if(!p){closeAll();return}
   const s=status(p),pl=logs.filter(l=>l.plantId===p.id).sort((a,b)=>b.at-a.at),c=careOf(p);
   $('#pName').innerHTML=esc(dname(p))+(p.nickname&&p.nickname!==p.name?`<span class="nickof">${esc(p.name)}</span>`:'');
-  const ov=$('#ovPlant .sheet');ov.setAttribute('style',oStyle(p));ov.classList.toggle('orig',!!originOf(p));
+  const ov=$('#ovPlant .sheet');ov.setAttribute('style',oStyle(p));ov.classList.add('orig');
   const lastCheck=pl.find(l=>l.analysis);
   const tabsHtml=[['suivi','Suivi'],['portrait','Portrait'],['entretien','Entretien'],['astuces','Astuces'],['photos','Photos']].map(([t,l])=>`<button role="tab" aria-selected="${tab===t}" data-tab="${t}">${l}</button>`).join('');
   let inner='';
@@ -168,15 +206,21 @@ function renderPlant(){
     `<div class="hist">${pl.length?pl.slice(0,60).map(l=>editLog===l.id?editHtml(l):`<div class="ev"><div class="dot ${esc(l.type)}">${esc((TYPES[l.type]||'?')[0])}</div><div style="flex:1;min-width:0"><b>${esc(TYPES[l.type]||l.type)}</b> <small>${fmtT(l.at)}${l.byName?' · par '+esc(l.byName):''}</small>${l.note?'<div>'+esc(l.note)+'</div>':''}</div><button class="mini edit" type="button" data-edit="${esc(l.id)}" aria-label="Modifier">${ic('pen')}Modifier</button></div>`).join(''):'<div class="empty">Aucun soin noté pour l\'instant.</div>'}</div>
     <form id="noteF" class="row2" style="align-items:end"><label>Ajouter une note<input type="text" id="noteT" placeholder="ex. Nouvelle feuille, tache jaune…"></label><button class="ghost" type="submit">Ajouter</button></form>`;
   }else if(tab==='entretien'){
-    const facts=[['Lumière',c.lumiere],['Arrosage',`Environ tous les ${c.eau||s.w} jours en saison, moins souvent en hiver.`],['Humidité',c.humidite],['Température',c.temperature],['Engrais','Une fois par mois de mars à septembre, rien en hiver.'],['Toxicité',c.toxicite]].filter(f=>f[1]);
-    inner=`<div class="facts">${facts.map(([k,v])=>`<div class="fact"><b>${k}</b>${esc(v)}</div>`).join('')}</div>
-    ${c===CARE.generic?'<div class="note">Fiche générale : cette espèce n\'est pas encore dans la base de l\'app.</div>':''}
+    const sn=SEASON.current(),SN=SEASON.NAMES[sn],m=metaOf(p),db=p.db&&!p.db.none?p.db:null;
+    const facts=[['Lumière',c.lumiere+(db&&db.soleil.length?` (base Perenual : ${db.soleil.join(', ')})`:'')],['Arrosage',`Tous les ${s.base} jours au printemps${SEASON.get().on?`, en ce moment (${SN[0].toLowerCase()}) tous les ${s.w} jours`:''}.`+(db&&db.jours?` Perenual conseille tous les ${db.jours[0]===db.jours[1]?db.jours[0]:db.jours[0]+' à '+db.jours[1]} jours.`:'')],['Humidité',c.humidite],['Température',c.temperature],['Engrais','Une fois par mois de mars à septembre, rien en hiver.'],['Toxicité',c.toxicite]].filter(f=>f[1]);
+    const tp=SEASON.get().on?SEASON.tips(p,m,c):[];
+    inner=`${tp.length?`<div class="seas"><h3>${SN[1]} Conseils de saison : ${SN[0].toLowerCase()}</h3>${tp.map(x=>`<div class="stip"><span class="se" aria-hidden="true">${x.i}</span><div><b>${esc(x.t)}</b>${esc(x.d)}</div></div>`).join('')}</div>`:''}
+    <div class="rpbox ${s.repot.state}">${ic('pot')}<div><b>Rempotage</b>${esc(s.repot.txt)}${p.lastRepotted?`<div class="note">Dernier rempotage : ${fmt(p.lastRepotted)}</div>`:''}
+      <form id="repF" class="repf"><label>${p.lastRepotted?'Corriger la date du dernier rempotage':'Date du dernier rempotage'}<input type="date" id="repD" max="${new Date().toISOString().slice(0,10)}" required></label><button class="ghost" type="submit">Noter</button></form></div></div>
+    <div class="facts">${facts.map(([k,v])=>`<div class="fact"><b>${k}</b>${esc(v)}</div>`).join('')}</div>
+    ${c===CARE.generic&&!db?'<div class="note">Fiche générale : cette espèce n\'est pas encore dans la base de l\'app.</div>':''}
+    ${dbHtml(p)}
     <form id="editF" class="sbody" style="padding:0"><div class="row2">
       <label>Nom<input type="text" id="eName" value="${esc(p.name)}" required></label>
       <label>Surnom<input type="text" id="eNick" maxlength="40" value="${esc(p.nickname||'')}" placeholder="ex. Gaston"></label></div>
       <label>Espèce<input type="text" id="eSpecies" value="${esc(p.species||'')}"></label><div class="row2">
       <label>Pièce<input type="text" id="eRoom" list="rooms" value="${esc(p.room||'')}"></label>
-      <label>Arroser tous les (jours)<input type="number" id="eWater" min="1" max="90" value="${esc(s.w)}"></label>
+      <label>Arroser tous les (jours, au printemps)<input type="number" id="eWater" min="1" max="90" value="${esc(s.base)}"></label>
       <label>Engrais tous les (jours)<input type="number" id="eFert" min="7" max="365" value="${esc(+p.fertEvery||30)}"></label></div>
       <div class="acts"><button class="dark" type="submit">Enregistrer</button><button class="danger" type="button" id="delP">Supprimer la plante</button></div></form>`;
   }else if(tab==='portrait'){
@@ -224,7 +268,7 @@ const LASTF={arrosage:'lastWatered',engrais:'lastFertilized',rempotage:'lastRepo
 async function syncLast(plantId,type,changed){
   const f=LASTF[type];if(!f)return;
   const ats=logs.filter(l=>l.plantId===plantId&&l.type===type&&!(changed.del&&l.id===changed.id)).map(l=>l.id===changed.id?changed.at:l.at);
-  await fs.collection('plants').doc(plantId).update({[f]:ats.length?Math.max(...ats):null});
+  await col('plants').doc(plantId).update({[f]:ats.length?Math.max(...ats):null});
 }
 $('#pBody').addEventListener('submit',async e=>{
   const f=e.target.closest('.editf');if(!f)return;e.preventDefault();
@@ -232,7 +276,7 @@ $('#pBody').addEventListener('submit',async e=>{
   const at=new Date($('#elAt').value).getTime();
   if(!at||at>Date.now()+60000)return toast('Choisissez une date passée.');
   try{
-    await fs.collection('logs').doc(l.id).update({at,note:$('#elNote').value.trim(),editedBy:who(),editedAt:Date.now()});
+    await col('logs').doc(l.id).update({at,note:$('#elNote').value.trim(),editedBy:who(),editedAt:Date.now()});
     await syncLast(l.plantId,l.type,{id:l.id,at});
     editLog=null;toast('Modifié.');renderPlant();
   }catch{toast('Échec, réessayez.')}
@@ -251,11 +295,11 @@ function checkHtml(a,at){
 const who=()=>cfg.name||'';
 async function addLog(plantId,type,extra={}){
   const at=Date.now();
-  await fs.collection('logs').add({plantId,type,at,byName:who(),...extra});
+  await col('logs').add({plantId,type,at,byName:who(),...extra});
   const field={arrosage:'lastWatered',engrais:'lastFertilized',rempotage:'lastRepotted',photo:'lastPhoto'}[type];
   const patch={};if(field)patch[field]=at;
   if(type==='photo'&&extra.photoId&&!plants.find(x=>x.id===plantId)?.photoPinned)patch.photoId=extra.photoId;
-  if(Object.keys(patch).length)await fs.collection('plants').doc(plantId).update(patch);
+  if(Object.keys(patch).length)await col('plants').doc(plantId).update(patch);
 }
 async function quick(plantId,type){
   if(!fs)return notReady();
@@ -274,7 +318,7 @@ async function shrink(file,max=1024,q=.8){
   }finally{URL.revokeObjectURL(url)}
 }
 async function savePhoto(dataUrl,plantId){
-  const ref=await fs.collection('photos').add({data:dataUrl,plantId:plantId||'',at:Date.now()});
+  const ref=await col('photos').add({data:dataUrl,plantId:plantId||'',at:Date.now()});
   photoCache[ref.id]=dataUrl;return ref.id;
 }
 async function photoData(id){
@@ -282,7 +326,7 @@ async function photoData(id){
   if(typeof c==='string')return c;
   if(c&&c.then){await c;return typeof photoCache[id]==='string'?photoCache[id]:''}
   if(!fs)return '';
-  const v=await fs.collection('photos').doc(id).get().then(s=>s.exists?s.data().data:'').catch(()=>'');
+  const v=await col('photos').doc(id).get().then(s=>s.exists?s.data().data:'').catch(()=>'');
   photoCache[id]=v;return v;
 }
 /* toutes les photos d'une plante, des plus récentes aux plus anciennes */
@@ -380,14 +424,14 @@ $('#aForm').addEventListener('submit',async e=>{
   const btn=$('#aSave');btn.disabled=true;btn.textContent='Enregistrement…';
   try{
     const now=Date.now(),sp=addPick?.species||{};
-    const ref=fs.collection('plants').doc();
+    const ref=col('plants').doc();
     const ids=[];for(const d of addPhotos)ids.push(await savePhoto(d,ref.id));
     const photoId=ids[0]||'';
     await ref.set({name:$('#fName').value.trim(),nickname:$('#fNick').value.trim(),species:$('#fSpecies').value.trim(),commonName:(sp.commonNames||[])[0]||'',family:sp.family?.scientificNameWithoutAuthor||'',
       room:$('#fRoom').value.trim(),waterEvery:+$('#fWater').value||7,fertEvery:+$('#fFert').value||30,photoId,createdAt:now,
       lastPhoto:photoId?now:null,lastWatered:null,lastFertilized:null,myTips:[]});
-    if(photoId)await fs.collection('logs').add({plantId:ref.id,type:'photo',at:now,byName:who(),photoId,note:'Première photo'});
-    for(const [i,id] of ids.slice(1).entries())await fs.collection('logs').add({plantId:ref.id,type:'galerie',at:now+i+1,byName:who(),photoId:id});
+    if(photoId)await col('logs').add({plantId:ref.id,type:'photo',at:now,byName:who(),photoId,note:'Première photo'});
+    for(const [i,id] of ids.slice(1).entries())await col('logs').add({plantId:ref.id,type:'galerie',at:now+i+1,byName:who(),photoId:id});
     closeAll();toast('Plante ajoutée.');
   }catch(err){toast('Échec de l\'enregistrement : '+(err.code||'réessayez'))}
   finally{btn.disabled=false;btn.textContent='Enregistrer la plante'}
@@ -461,7 +505,7 @@ $('#mSave').addEventListener('click',async e=>{
     const a=assess('#mChecks',mPlant);
     const photoId=await savePhoto(mData,mPlant.id);
     await addLog(mPlant.id,'photo',{photoId,analysis:a,note:a.observations||''});
-    if(a.symptomes.includes('humide')){const w=(+mPlant.waterEvery||7)+2;await fs.collection('plants').doc(mPlant.id).update({waterEvery:w});toast('Bilan enregistré. Arrosage passé à tous les '+w+' jours.')}
+    if(a.symptomes.includes('humide')){const w=(+mPlant.waterEvery||7)+2;await col('plants').doc(mPlant.id).update({waterEvery:w});toast('Bilan enregistré. Arrosage passé à tous les '+w+' jours.')}
     else toast('Photo du mois enregistrée.');
     closeAll();
   }catch{toast('Échec de l\'envoi, réessayez.')}
@@ -474,7 +518,7 @@ $('#gFile').addEventListener('change',async e=>{
   const p=plants.find(x=>x.id===openId);if(!p||!files.length||!fs)return;
   toast(`Envoi de ${files.length} photo${files.length>1?'s':''}…`);
   let n=0;const now=Date.now();
-  for(const f of files){try{const d=await shrink(f);const id=await savePhoto(d,p.id);await fs.collection('logs').add({plantId:p.id,type:'galerie',at:now+n,byName:who(),photoId:id});n++}catch{}}
+  for(const f of files){try{const d=await shrink(f);const id=await savePhoto(d,p.id);await col('logs').add({plantId:p.id,type:'galerie',at:now+n,byName:who(),photoId:id});n++}catch{}}
   toast(n?`${n} photo${n>1?'s':''} ajoutée${n>1?'s':''}.`:'Échec de l\'envoi, réessayez.');
   tab='photos';renderPlant();
 });
@@ -523,8 +567,8 @@ $('#dSave').addEventListener('click',async e=>{
   try{
     const ids=[],neuIds=[];for(const x of dPhotos){if(x.id)ids.push(x.id);else{const id=await savePhoto(x.d,dPlant.id);ids.push(id);neuIds.push(id)}}
     const now=Date.now();
-    await fs.collection('logs').add({plantId:dPlant.id,type:'diagnostic',at:now,byName:who(),photoId:neuIds[0]||'',photoIds:neuIds,analysedIds:ids,analysis:dRes,note:dRes.observations||''});
-    for(const [i,id] of neuIds.slice(1).entries())await fs.collection('logs').add({plantId:dPlant.id,type:'galerie',at:now-1-i,byName:who(),photoId:id,note:'Diagnostic'});
+    await col('logs').add({plantId:dPlant.id,type:'diagnostic',at:now,byName:who(),photoId:neuIds[0]||'',photoIds:neuIds,analysedIds:ids,analysis:dRes,note:dRes.observations||''});
+    for(const [i,id] of neuIds.slice(1).entries())await col('logs').add({plantId:dPlant.id,type:'galerie',at:now-1-i,byName:who(),photoId:id,note:'Diagnostic'});
     const id=dPlant.id;closeAll();toast('Diagnostic enregistré.');openId=id;tab='suivi';show('#ovPlant');renderPlant();
   }catch{toast('Échec de l\'enregistrement, réessayez.')}
   finally{b.disabled=false;b.textContent='Enregistrer le diagnostic'}
@@ -563,20 +607,20 @@ $('#pBody').addEventListener('click',async e=>{
   if(t.hasAttribute('data-editdel')){
     const l=logs.find(x=>x.id===editLog);if(!l)return;
     if(!t.dataset.sure){t.dataset.sure=1;t.textContent='Confirmer la suppression';return}
-    try{await fs.collection('logs').doc(l.id).delete();await syncLast(l.plantId,l.type,{id:l.id,del:true});editLog=null;toast('Supprimé.');renderPlant()}catch{toast('Échec, réessayez.')}
+    try{await col('logs').doc(l.id).delete();await syncLast(l.plantId,l.type,{id:l.id,del:true});editLog=null;toast('Supprimé.');renderPlant()}catch{toast('Échec, réessayez.')}
     return}
   if(t.id==='reidB'){reidentify(p);return}
   if(t.dataset.reid!=null){const r=reidRes[+t.dataset.reid];if(!r)return;const sp=r.species||{},sci=sp.scientificNameWithoutAuthor||'',fam=sp.family?.scientificNameWithoutAuthor||'';
-    try{await fs.collection('plants').doc(p.id).update({species:sci,commonName:(sp.commonNames||[])[0]||'',family:fam});toast('Espèce mise à jour : '+sci)}catch{toast('Échec, réessayez.')}return}
+    try{await col('plants').doc(p.id).update({species:sci,commonName:(sp.commonNames||[])[0]||'',family:fam});toast('Espèce mise à jour : '+sci)}catch{toast('Échec, réessayez.')}return}
   if(t.dataset.main){setMain(p,t.dataset.main);return}
   if(t.id==='chgMain'){openMain(p.id);return}
   if(t.id==='nickB'){nickEdit=true;renderPlant();const i=$('#nickT');if(i){i.focus();i.select()}return}
   if(t.dataset.act){quick(p.id,t.dataset.act);return}
-  if(t.dataset.deltip!=null){const my=[...(p.myTips||[])];my.splice(+t.dataset.deltip,1);try{await fs.collection('plants').doc(p.id).update({myTips:my})}catch{toast('Échec, réessayez.')}return}
+  if(t.dataset.deltip!=null){const my=[...(p.myTips||[])];my.splice(+t.dataset.deltip,1);try{await col('plants').doc(p.id).update({myTips:my})}catch{toast('Échec, réessayez.')}return}
   if(t.id==='delP'){
     if(t.dataset.sure){try{
-      await fs.collection('plants').doc(p.id).delete();
-      for(const l of logs.filter(l=>l.plantId===p.id)){await fs.collection('logs').doc(l.id).delete().catch(()=>{});if(l.photoId)await fs.collection('photos').doc(l.photoId).delete().catch(()=>{})}
+      await col('plants').doc(p.id).delete();
+      for(const l of logs.filter(l=>l.plantId===p.id)){await col('logs').doc(l.id).delete().catch(()=>{});if(l.photoId)await col('photos').doc(l.photoId).delete().catch(()=>{})}
       closeAll();toast('Plante supprimée.')}catch{toast('Échec de la suppression.')}}
     else{t.dataset.sure=1;t.textContent='Toucher encore pour confirmer';setTimeout(()=>{if(t.isConnected){delete t.dataset.sure;t.textContent='Supprimer la plante'}},5000)}
   }
@@ -584,10 +628,18 @@ $('#pBody').addEventListener('click',async e=>{
 $('#pBody').addEventListener('submit',async e=>{
   e.preventDefault();const p=plants.find(x=>x.id===openId);if(!p||!fs)return;
   try{
-    if(e.target.id==='nickF'){const v=$('#nickT').value.trim().slice(0,40);nickEdit=false;await fs.collection('plants').doc(p.id).update({nickname:v});toast(v?`Surnom enregistré : ${v}`:'Surnom retiré.');renderPlant();return}
-    if(e.target.id==='noteF'){const v=$('#noteT').value.trim();if(!v)return;await fs.collection('logs').add({plantId:p.id,type:'note',at:Date.now(),byName:who(),note:v.slice(0,500)});toast('Note ajoutée.')}
-    if(e.target.id==='tipF'){const v=$('#tipT').value.trim();if(!v)return;await fs.collection('plants').doc(p.id).update({myTips:[...(p.myTips||[]),{text:v.slice(0,300),byName:who()}]});toast('Astuce ajoutée.')}
-    if(e.target.id==='editF'){await fs.collection('plants').doc(p.id).update({name:$('#eName').value.trim()||p.name,nickname:$('#eNick').value.trim(),species:$('#eSpecies').value.trim(),room:$('#eRoom').value.trim(),waterEvery:+$('#eWater').value||7,fertEvery:+$('#eFert').value||30});toast('Plante mise à jour.')}
+    if(e.target.id==='repF'){
+      const at=new Date($('#repD').value+'T12:00').getTime();if(!at||at>Date.now()+DAY)return toast('Choisissez une date passée.');
+      const last=logs.filter(l=>l.plantId===p.id&&l.type==='rempotage').sort((a,b)=>b.at-a.at)[0];
+      if(last)await col('logs').doc(last.id).update({at,editedBy:who(),editedAt:Date.now()});
+      else await col('logs').add({plantId:p.id,type:'rempotage',at,byName:who(),note:'Date indiquée après coup'});
+      if(last)await syncLast(p.id,'rempotage',{id:last.id,at});
+      else await col('plants').doc(p.id).update({lastRepotted:Math.max(at,p.lastRepotted||0)});
+      toast('Date du rempotage notée.');renderPlant();return}
+    if(e.target.id==='nickF'){const v=$('#nickT').value.trim().slice(0,40);nickEdit=false;await col('plants').doc(p.id).update({nickname:v});toast(v?`Surnom enregistré : ${v}`:'Surnom retiré.');renderPlant();return}
+    if(e.target.id==='noteF'){const v=$('#noteT').value.trim();if(!v)return;await col('logs').add({plantId:p.id,type:'note',at:Date.now(),byName:who(),note:v.slice(0,500)});toast('Note ajoutée.')}
+    if(e.target.id==='tipF'){const v=$('#tipT').value.trim();if(!v)return;await col('plants').doc(p.id).update({myTips:[...(p.myTips||[]),{text:v.slice(0,300),byName:who()}]});toast('Astuce ajoutée.')}
+    if(e.target.id==='editF'){await col('plants').doc(p.id).update({name:$('#eName').value.trim()||p.name,nickname:$('#eNick').value.trim(),species:$('#eSpecies').value.trim(),room:$('#eRoom').value.trim(),waterEvery:+$('#eWater').value||7,fertEvery:+$('#eFert').value||30});toast('Plante mise à jour.')}
   }catch{toast('Échec, réessayez.')}
 });
 
@@ -599,7 +651,7 @@ function openSettings(){
     try{const q=qrcode(0,'M');q.addData('nosplantes://foyer?c='+c);q.make();$('#sQr').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true})}catch{$('#sQr').innerHTML=''}}
   $('#sApp').classList.toggle('hidden',!(NATIVE&&Android.shareApp));
   $('#sFb').value='';$('#sPid').value=cfg.firebase?.projectId||'';$('#sApi').value=cfg.firebase?.apiKey||'';
-  renderPerso();
+  renderPerso();renderSeasonSet();
   $('#sVer').textContent=NATIVE?'Version '+(Android.version()||''):'';
   show('#ovSet');
 }
@@ -610,11 +662,23 @@ $('#sCopy').addEventListener('click',async()=>{
 });
 $('#sShare').addEventListener('click',()=>{
   const code=shortCode();if(!code)return;
-  const msg=`Rejoins notre foyer dans l'app Nos plantes 🌿\nDans l'app : Réglages → « Rejoindre un foyer », puis colle tout ce message.\n\n${code}`;
+  const msg=`Rejoins notre foyer dans l'app Nos plantes 🌿\nDans l'app : touche « J'ai reçu un code par message » (ou Réglages → « Rejoindre un foyer »), puis colle tout ce message.\n\n${code}`;
   if(NATIVE&&Android.shareText)Android.shareText(msg);else navigator.share?navigator.share({text:msg}).catch(()=>{}):toast('Copiez le code et envoyez-le.');
 });
 $('#sApp').addEventListener('click',()=>{if(!Android.shareApp())toast('Impossible de préparer le fichier, réessayez.')});
 $('#sScan').addEventListener('click',scanCode);
+/* foyer séparé pour des amis, sur le même projet Firebase */
+$('#sFNew').addEventListener('click',()=>{
+  const code=shortCode(newHouseId(),$('#sFKey').checked?cfg.key:'');
+  $('#sFTxt').textContent=code;$('#sFOut').classList.remove('hidden');
+  try{const q=qrcode(0,'M');q.addData('nosplantes://foyer?c='+code);q.make();$('#sFQr').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true})}catch{$('#sFQr').innerHTML=''}
+  $('#sFNew').textContent='Créer un autre foyer';
+});
+$('#sFShare').addEventListener('click',()=>{
+  const code=$('#sFTxt').textContent;if(!code)return;
+  const msg=`Voici ton foyer dans l'app Nos plantes 🌿\nInstalle l'app, touche « J'ai reçu un code par message » et colle tout ce message.\n\n${code}`;
+  if(NATIVE&&Android.shareText)Android.shareText(msg);else navigator.share?navigator.share({text:msg}).catch(()=>{}):toast('Copiez le code et envoyez-le.');
+});
 $('#sImport').addEventListener('click',()=>{
   const o=findCode($('#sCode').value);
   if(!o)return toast('Code introuvable. Collez le code qui commence par NP1, ou tout le message reçu.');
@@ -633,8 +697,9 @@ $('#sForm').addEventListener('submit',e=>{
     if(!/^AIza[\w-]{20,}$/.test(api))return toast('La clé API Web doit commencer par AIza. Vérifiez-la.');
     fb={apiKey:api,projectId:pid,authDomain:pid+'.firebaseapp.com'};
   }
+  SEASON.set({pkey:$('#zKey').value.trim()});
   const changed=JSON.stringify(fb)!==JSON.stringify(cfg.firebase);
-  cfg={firebase:fb,key:$('#sKey').value.trim(),name:$('#sName').value.trim()};save('cfg',cfg);
+  cfg={firebase:fb,key:$('#sKey').value.trim(),name:$('#sName').value.trim(),house:changed?'':(cfg.house||'')};save('cfg',cfg);
   closeAll();toast('Réglages enregistrés.');
   if(changed)location.reload();
 });
@@ -659,7 +724,7 @@ const ACCENTS={soleil:['Soleil','#f4c430'],corail:['Corail','#ff8a65'],menthe:['
 const MODES=[['auto','Automatique'],['light','Clair'],['dark','Sombre']];
 const SIZES=[[1,'Normale'],[1.12,'Grande'],[1.25,'Très grande']];
 const LAYS=[['grille','Grille'],['grand','Grandes'],['liste','Liste']];
-const UI0={theme:'foret',accent:'soleil',mode:'auto',size:1,lay:'grille',origin:true,day:true,anim:true,home:['day','todo','plants'],sort:'eau',order:[]};
+const UI0={theme:'foret',accent:'soleil',mode:'auto',size:1,lay:'grille',origin:true,day:true,anim:true,home:['day','season','todo','plants'],sort:'eau',order:[]};
 let ui={...UI0,...(load('ui')||{})};
 const saveUI=()=>save('ui',ui);
 /* Les règles « sombre » de la feuille de style sont déplacées dans une balise à part,
@@ -767,7 +832,8 @@ function sortable(box,sel,o){
 /* Accueil : appui long sur un titre de bloc, puis déplacement */
 const HOME=$('#home');
 function applyHome(){
-  const order=[...ui.home];for(const k of ['day','todo','plants'])if(!order.includes(k))order.push(k);
+  const DEF=['day','season','todo','plants'],order=[...ui.home];
+  DEF.forEach((k,i)=>{if(!order.includes(k)){const prev=DEF.slice(0,i).reverse().find(x=>order.includes(x));order.splice(prev?order.indexOf(prev)+1:0,0,k)}});
   for(const k of order){const s=HOME.querySelector(`[data-sec="${k}"]`);if(s)HOME.appendChild(s)}
 }
 function startReorder(){if(HOME.classList.contains('reorder'))return;HOME.classList.add('reorder');$('#reBar').classList.remove('hidden')}
@@ -793,7 +859,7 @@ applyUI();applyHome();
 /* ---------- photo principale choisie ---------- */
 let pmPlant=null;
 async function setMain(p,photoId){
-  try{await fs.collection('plants').doc(p.id).update({photoId,photoPinned:true});toast('Photo principale choisie : elle restera affichée.')}catch{toast('Échec, réessayez.')}
+  try{await col('plants').doc(p.id).update({photoId,photoPinned:true});toast('Photo principale choisie : elle restera affichée.')}catch{toast('Échec, réessayez.')}
 }
 function openMain(id){
   pmPlant=plants.find(p=>p.id===id);if(!pmPlant)return;
@@ -807,11 +873,11 @@ const backToPlant=id=>{$('#ovMain').classList.remove('on');openId=id;renderPlant
 $('#pmGrid').addEventListener('click',async e=>{const b=e.target.closest('[data-pm]');if(!b||!pmPlant)return;const id=pmPlant.id;await setMain(pmPlant,b.dataset.pm);backToPlant(id)});
 $('#pmFile').addEventListener('change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f||!pmPlant||!fs)return;
-  try{const d=await shrink(f),id=await savePhoto(d,pmPlant.id);await fs.collection('logs').add({plantId:pmPlant.id,type:'galerie',at:Date.now(),byName:who(),photoId:id,note:'Photo principale'});await setMain(pmPlant,id);backToPlant(pmPlant.id)}catch{toast('Échec de l\'envoi, réessayez.')}
+  try{const d=await shrink(f),id=await savePhoto(d,pmPlant.id);await col('logs').add({plantId:pmPlant.id,type:'galerie',at:Date.now(),byName:who(),photoId:id,note:'Photo principale'});await setMain(pmPlant,id);backToPlant(pmPlant.id)}catch{toast('Échec de l\'envoi, réessayez.')}
 });
 $('#pmAuto').addEventListener('click',async()=>{
   if(!pmPlant)return;const l=logs.filter(x=>x.plantId===pmPlant.id&&x.type==='photo'&&x.photoId).sort((a,b)=>b.at-a.at)[0];
-  try{await fs.collection('plants').doc(pmPlant.id).update({photoPinned:false,photoId:l?l.photoId:pmPlant.photoId});toast('La photo principale suivra la dernière photo du mois.');backToPlant(pmPlant.id)}catch{toast('Échec, réessayez.')}
+  try{await col('plants').doc(pmPlant.id).update({photoPinned:false,photoId:l?l.photoId:pmPlant.photoId});toast('La photo principale suivra la dernière photo du mois.');backToPlant(pmPlant.id)}catch{toast('Échec, réessayez.')}
 });
 
 /* ---------- découvertes et actualités ---------- */
@@ -886,19 +952,137 @@ async function renderNews(force){
 $('#nList').addEventListener('click',e=>{if(e.target.id==='newsRe')renderNews(true)});
 renderDay();
 
+/* ---------- la saison sur l'accueil ---------- */
+function renderSeason(){
+  const S=SEASON.get(),box=$('#seasonS');box.classList.toggle('hidden',!S.on);if(!S.on)return;
+  const sn=SEASON.current(),[nom,emo]=SEASON.NAMES[sn];
+  $('#seasonT').textContent=`${emo} ${nom}`;
+  const adj=plants.filter(p=>every(p)!==(+p.waterEvery||7));
+  const more=adj.filter(p=>every(p)>(+p.waterEvery||7)).length,less=adj.length-more;
+  const wl=SEASON.weatherLine();
+  $('#seasonCard').innerHTML=`<div class="scard s-${sn}"><ul>${SEASON.general().map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
+    ${plants.length?`<div class="sadj">${ic('drop')}<span>${!adj.length?'Arrosages normaux en cette saison.':more?`${more} plante${more>1?'s':''} à arroser moins souvent`+(less?`, ${less} plus souvent`:'')+' en ce moment.':`${less} plante${less>1?'s':''} à arroser plus souvent en ce moment.`}</span></div>`:''}
+    ${wl?`<div class="sadj">🌡️<span>${esc(wl)}</span></div>`:S.meteo?'':`<button class="mini" type="button" id="seasonMeteo">Ajuster aussi selon la météo locale</button>`}
+    <div class="note">Les conseils de chaque plante sont dans sa fiche, onglet Entretien.${S.force?' Saison choisie à la main dans les Réglages.':''}</div></div>`;
+}
+$('#seasonCard').addEventListener('click',e=>{if(e.target.id==='seasonMeteo'){openSettings();setTimeout(()=>$('#sSeason')?.scrollIntoView({block:'start'}),200)}});
+renderSeason();
+/* ---------- réglages : saisons, météo, base Perenual (propres à ce téléphone) ---------- */
+function renderSeasonSet(){
+  const S=SEASON.get(),pr=(v,cur)=>`aria-pressed="${String(v)===String(cur)}"`;
+  $('#zOn').checked=S.on;$('#zMeteo').checked=S.meteo;$('#zKey').value=S.pkey||'';
+  $('#zHemi').innerHTML=[['N','Nord'],['S','Sud']].map(([k,l])=>`<button type="button" data-z="hemi" data-v="${k}" ${pr(k,S.hemi)}>${l}</button>`).join('');
+  $('#zForce').innerHTML=[['','Auto'],['printemps','Printemps'],['ete','Été'],['automne','Automne'],['hiver','Hiver']].map(([k,l])=>`<button type="button" data-z="force" data-v="${k}" ${pr(k,S.force)}>${l}</button>`).join('');
+  const [n,e]=SEASON.NAMES[SEASON.current()];
+  $('#zNow').textContent=S.on?`Saison utilisée : ${e} ${n}${S.force?' (choisie à la main)':' (selon la date)'}.`:'Saisons désactivées : arrosage identique toute l\'année.';
+  $('#zCityBox').classList.toggle('hidden',!S.meteo);
+  $('#zCityNow').textContent=S.city?`Ville choisie : ${S.city.name}.`+(SEASON.weatherLine()?' '+SEASON.weatherLine():''):'Aucune ville choisie.';
+}
+const seasonChanged=()=>{renderSeasonSet();render();renderSeason()};
+$('#sSeason').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-z]');
+  if(b){SEASON.set({[b.dataset.z]:b.dataset.v});seasonChanged();return}
+  const c=e.target.closest('[data-city]');
+  if(c){const r=zFound[+c.dataset.city];SEASON.set({city:r});$('#zRes').innerHTML='';toast('Ville enregistrée.');
+    try{await SEASON.refreshWeather(true)}catch{toast('Météo injoignable pour l\'instant.')}seasonChanged();return}
+  if(e.target.id==='zFind'){
+    const q=$('#zCity').value.trim();if(!q)return toast('Tapez le nom de votre ville.');
+    $('#zRes').innerHTML='<span class="spin"></span>';
+    try{zFound=await SEASON.findCity(q);$('#zRes').innerHTML=zFound.length?zFound.map((r,i)=>`<button type="button" class="ghost" data-city="${i}">${esc(r.name)}</button>`).join(''):'<div class="note">Ville introuvable.</div>'}
+    catch{$('#zRes').innerHTML='<div class="note">Recherche impossible : vérifiez la connexion Internet.</div>'}
+  }
+});
+let zFound=[];
+$('#sSeason').addEventListener('change',async e=>{
+  if(e.target.id==='zOn')SEASON.set({on:e.target.checked});
+  if(e.target.id==='zMeteo'){SEASON.set({meteo:e.target.checked});if(e.target.checked)SEASON.refreshWeather().then(seasonChanged).catch(()=>{})}
+  if(e.target.id==='zKey')SEASON.set({pkey:e.target.value.trim()});
+  seasonChanged();
+});
+$('#zCity').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#zFind').click()}});
+SEASON.refreshWeather().then(w=>{if(w){render();renderSeason()}}).catch(()=>{});
+
 $('#homeBtn').addEventListener('click',()=>{closeAll();window.scrollTo({top:0,behavior:'smooth'})});
 $('#setBtn').addEventListener('click',openSettings);
 $('#grid').addEventListener('click',e=>{const c=e.target.closest('[data-open]');if(!c)return;openId=c.dataset.open;tab='suivi';editLog=null;nickEdit=false;show('#ovPlant');renderPlant()});
 $('#todo').addEventListener('click',e=>{const b=e.target.closest('[data-task]');if(b)quick(b.dataset.id,b.dataset.task)});
 $('#q').addEventListener('input',render);$('#roomF').addEventListener('change',render);
 
+/* ---------- premiers réglages : rejoindre ou créer un foyer, pas à pas ---------- */
+const FBC='https://console.firebase.google.com';
+const RULES=`rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}`;
+function welcome(view='start'){
+  const T=$('#todo'),name=`<label>Votre prénom (facultatif)<input type="text" id="wName" placeholder="ex. Sirk" value="${esc(cfg.name||'')}"></label>`;
+  if(view==='start')T.innerHTML=`<div class="box join welcome wiz"><h3>Bienvenue dans Nos plantes 🌿</h3>
+    <div>Quelqu'un chez vous utilise déjà l'app ? Scannez son QR code : il est dans ses Réglages.</div>
+    <button class="primary big" type="button" id="wScan">Scanner le QR code</button>
+    <button class="ghost" type="button" data-w="code">J'ai reçu un code par message</button>
+    <hr style="border:0;border-top:1px solid var(--line);width:100%">
+    <div>Personne n'utilise encore l'app chez vous ?</div>
+    <button class="dark" type="button" data-w="create">Créer notre foyer</button></div>`;
+  else if(view==='code')T.innerHTML=`<div class="box join wiz"><h3>Rejoindre avec un code</h3>
+    <label>Collez le code ou tout le message reçu<textarea id="wCode" rows="3" spellcheck="false" autocapitalize="off" placeholder="NP1.…"></textarea></label>${name}
+    <button class="primary big" type="button" id="wJoin">Rejoindre le foyer</button><button class="ghost" type="button" data-w="start">Retour</button></div>`;
+  else T.innerHTML=`<div class="box invite wiz"><h3>Créer notre foyer</h3>
+    <div>Le foyer est gratuit et privé : il est hébergé sur votre propre compte Google (Firebase). Comptez 5 minutes, une seule fois. Les liens s'ouvrent dans le navigateur ; revenez ensuite ici.</div>
+    <ol>
+      <li><b>Créez un projet</b> : <a href="${FBC}/" target="_blank" rel="noopener">ouvrir la console Firebase</a>, puis « Créer un projet ». Nommez-le par exemple « nos-plantes ». Google Analytics n'est pas utile.</li>
+      <li><b>Activez la connexion anonyme</b> : <a href="${FBC}/project/_/authentication/providers" target="_blank" rel="noopener">ouvrir Authentication</a> → « Commencer » → « Anonyme » → Activer → Enregistrer.</li>
+      <li><b>Créez la base de données</b> : <a href="${FBC}/project/_/firestore" target="_blank" rel="noopener">ouvrir Firestore</a> → « Créer une base de données » → emplacement en Europe → mode production. Puis onglet « Règles » : remplacez tout par le texte ci-dessous et « Publier ».
+        <code class="blk" id="wRules">${esc(RULES)}</code><button class="mini" type="button" id="wCopyR">Copier les règles</button></li>
+      <li><b>Copiez l'identifiant et la clé</b> : <a href="${FBC}/project/_/settings/general" target="_blank" rel="noopener">ouvrir les paramètres du projet</a>, onglet Général. Copiez « ID du projet » et « Clé API Web » (si elle n'apparaît pas, ajoutez d'abord une application Web avec le bouton &lt;/&gt;).
+        <label>ID du projet<input type="text" id="wPid" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="ex. nos-plantes-1a2b3"></label>
+        <label>Clé API Web<input type="text" id="wApi" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="commence par AIza…"></label></li>
+      <li><b>Facultatif, reconnaissance des plantes en photo</b> : <a href="https://my.plantnet.org/" target="_blank" rel="noopener">créer un compte Pl@ntNet</a> (gratuit), puis dans « Settings », copiez la clé « API key ».
+        <label>Clé Pl@ntNet<input type="text" id="wKey" autocomplete="off" spellcheck="false" autocapitalize="off"></label></li>
+    </ol>${name}
+    <div id="wMsg" role="status"></div>
+    <button class="primary big" type="button" id="wTest">Vérifier et créer le foyer</button><button class="ghost" type="button" data-w="start">Retour</button></div>`;
+  if(view==='create'){const d=load('wiz')||{};if(d.pid)$('#wPid').value=d.pid;if(d.api)$('#wApi').value=d.api;if(d.key)$('#wKey').value=d.key}
+}
+async function testFirebase(fb){
+  const app=firebase.initializeApp(fb,'test'+Date.now());
+  await Promise.race([firebase.auth(app).signInAnonymously(),new Promise((_,ko)=>setTimeout(()=>ko({code:'delai'}),20000))]);
+  await Promise.race([firebase.firestore(app).collection('plants').limit(1).get(),new Promise((_,ko)=>setTimeout(()=>ko({code:'delai-base'}),20000))]);
+}
+const fbError=c=>/configuration-not-found|admin-restricted|operation-not-allowed/.test(c)?'La connexion « Anonyme » n\'est pas activée (étape 2).'
+  :/api-key|invalid-api/.test(c)?'La clé API Web est refusée : recopiez-la (étape 4).'
+  :/permission/.test(c)?'La base refuse l\'accès : vérifiez que les règles sont publiées (étape 3).'
+  :/delai-base|unavailable|failed-precondition|not-found/.test(c)?'La base Firestore est introuvable : créez-la (étape 3), puis réessayez.'
+  :/network|delai/.test(c)?'Pas de réponse : vérifiez la connexion Internet.'
+  :/project/.test(c)?'Projet introuvable : recopiez l\'ID du projet (étape 4).':'Connexion impossible ('+c+').';
+$('#todo').addEventListener('click',async e=>{
+  const w=e.target.closest('[data-w]');if(w){welcome(w.dataset.w);window.scrollTo({top:0});return}
+  if(e.target.id==='wScan')return scanCode();
+  if(e.target.id==='wJoin'){const o=findCode($('#wCode').value);if(!o)return toast('Code introuvable. Il commence par NP1 : collez tout le message reçu.');joinHouse(o);return}
+  if(e.target.id==='wCopyR'){try{await navigator.clipboard.writeText(RULES);toast('Règles copiées.')}catch{toast('Appuyez longuement sur le texte pour le copier.')}return}
+  if(e.target.id==='wTest'){
+    const clean=v=>v.replace(/[\s"'`,;]/g,'');
+    const pid=clean($('#wPid').value).toLowerCase(),api=clean($('#wApi').value),key=clean($('#wKey').value),msg=$('#wMsg');
+    save('wiz',{pid,api,key});
+    if(!pid)return msg.innerHTML='<span class="ko">Collez l\'ID du projet (étape 4).</span>';
+    if(!/^AIza[\w-]{20,}$/.test(api))return msg.innerHTML='<span class="ko">La clé API Web commence par AIza (étape 4).</span>';
+    const fb={apiKey:api,projectId:pid,authDomain:pid+'.firebaseapp.com'};
+    e.target.disabled=true;msg.innerHTML='<span class="spin"></span> Vérification…';
+    try{await testFirebase(fb)}catch(err){e.target.disabled=false;msg.innerHTML=`<span class="ko">${esc(fbError(String(err.code||err.message||'')))}</span>`;return}
+    msg.innerHTML='<span class="ok">Tout fonctionne ! Création du foyer…</span>';
+    cfg={firebase:fb,key,name:($('#wName').value||'').trim(),house:''};save('cfg',cfg);localStorage.removeItem('wiz');
+    setTimeout(()=>location.reload(),900);
+  }
+});
+
 /* ---------- démarrage ---------- */
 (async()=>{
-  if(NATIVE&&Android.takeLink){const l=Android.takeLink();if(l){const o=findCode(decodeURIComponent(l));if(o&&(!cfg.firebase||o.f.projectId!==cfg.firebase.projectId||o.f.apiKey!==cfg.firebase.apiKey)){joinHouse(o);return}}}
+  if(NATIVE&&Android.takeLink){const l=Android.takeLink();if(l){const o=findCode(decodeURIComponent(l));if(o&&(!cfg.firebase||o.f.projectId!==cfg.firebase.projectId||o.f.apiKey!==cfg.firebase.apiKey||(o.h||'')!==(cfg.house||''))){joinHouse(o);return}}}
   if(!cfg.firebase){
-    $('#todo').innerHTML=`<div class="box join welcome"><h3>Bienvenue dans Nos plantes 🌿</h3><div>Un membre du foyer utilise déjà l'app ? Scannez le QR code affiché dans ses Réglages, ou collez le code qu'il vous a envoyé.</div><button class="primary big" type="button" id="wScan">Scanner le QR code</button><button class="ghost" type="button" id="wSet">Coller un code ou configurer</button></div>`;
-    $('#wScan').addEventListener('click',scanCode);$('#wSet').addEventListener('click',openSettings);
-    $('#grid').innerHTML='';return;
+    welcome();$('#grid').innerHTML='';return;
   }
   $('#todo').innerHTML='<div class="empty"><span class="spin"></span>Connexion au foyer…</div>';
   try{
@@ -922,7 +1106,7 @@ $('#q').addEventListener('input',render);$('#roomF').addEventListener('change',r
   let gotP=false,gotL=false;
   const ready=()=>{if(gotP&&gotL){loaded=true;clearTimeout(timer);render()}};
   const fail=err=>{clearTimeout(timer);$('#todo').innerHTML=`<div class="empty">Accès refusé à la base (${esc(err.code||'')}). Vérifiez les règles Firestore.</div>`};
-  fs.collection('plants').onSnapshot(s=>{plants=s.docs.map(d=>({id:d.id,...d.data()}));gotP=true;ready()},fail);
-  fs.collection('logs').orderBy('at','desc').limit(1500).onSnapshot(s=>{logs=s.docs.map(d=>({id:d.id,...d.data()}));gotL=true;ready()},fail);
+  col('plants').onSnapshot(s=>{plants=s.docs.map(d=>({id:d.id,...d.data()}));gotP=true;ready()},fail);
+  col('logs').orderBy('at','desc').limit(1500).onSnapshot(s=>{logs=s.docs.map(d=>({id:d.id,...d.data()}));gotL=true;ready()},fail);
 })();
 }

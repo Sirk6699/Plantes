@@ -46,6 +46,12 @@ Application Android d'entretien des plantes d'intérieur du foyer.
 - **Premier téléphone** : roue dentée → Configuration manuelle → collez la clé Pl@ntNet, l'ID du projet et la clé API Web Firebase → Enregistrer. Puis « Copier le code de ce téléphone » et envoyez ce code aux autres membres du foyer (SMS, messagerie).
 - **Autres téléphones** : installez l'APK, roue dentée → collez le code du foyer → « Utiliser le code collé ».
 
+### Le plus simple (v10)
+
+- **Premier lancement** : « Scanner le QR code » ou « J'ai reçu un code par message » pour rejoindre un foyer. « Créer notre foyer » ouvre un assistant pas à pas avec des liens directs vers la console Firebase (projet, connexion anonyme, Firestore, identifiant et clé API Web) et vérifie la connexion.
+- **Foyer pour des amis** : Réglages → Inviter → « Créer un foyer pour des amis ». Leur liste de plantes est séparée (`foyers/<id>/…`) mais hébergée sur le même projet Firebase. Ils n'ont qu'à scanner le QR code.
+- **Saisons, météo, base de plantes** : Réglages → « Saisons, météo et base de plantes ». Météo gratuite Open-Meteo (seule la position de la ville choisie est envoyée). Clé Perenual facultative (gratuite sur perenual.com).
+
 ## Notes
 
 - Les photos sont réduites (1024 px) et stockées dans Firestore, ce qui tient largement dans l'offre gratuite.

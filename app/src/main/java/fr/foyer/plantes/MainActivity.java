@@ -271,6 +271,38 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        /**
+         * Lecture JSON (GET) côté natif pour éviter les blocages CORS : météo Open-Meteo et base de plantes Perenual.
+         * Seuls ces sites sont permis.
+         */
+        @JavascriptInterface
+        public void fetchJson(final String reqId, final String address) {
+            new Thread(() -> {
+                JSONObject wrap = new JSONObject();
+                try {
+                    URL url = new URL(address);
+                    String h = url.getHost();
+                    if (!"https".equals(url.getProtocol()) || !(h.equals("api.open-meteo.com") || h.equals("geocoding-api.open-meteo.com") || h.equals("perenual.com")))
+                        throw new Exception("site non permis");
+                    HttpURLConnection c = (HttpURLConnection) url.openConnection();
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(20000);
+                    c.setRequestProperty("User-Agent", "NosPlantes (Android)");
+                    c.setRequestProperty("Accept", "application/json");
+                    int code = c.getResponseCode();
+                    InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
+                    wrap.put("status", code);
+                    wrap.put("body", in == null ? "" : read(in));
+                } catch (Exception e) {
+                    try {
+                        wrap.put("status", 0);
+                        wrap.put("body", String.valueOf(e.getMessage()));
+                    } catch (Exception ignored) {}
+                }
+                callJs("__jsonDone", reqId, wrap.toString());
+            }).start();
+        }
+
         /** Lien d'invitation reçu au démarrage, lu une seule fois par la page. */
         @JavascriptInterface
         public String takeLink() {
