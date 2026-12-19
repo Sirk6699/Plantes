@@ -1,0 +1,5 @@
+                android.title=String (Serial console enabled)
+                android.text=String (Performance is impacted. To disable, check bootloader.)
+                android.title=String (Configure AT Translated Set 2 keyboard)
+                android.text=String (Tap to select language and layout)
+      AppSettings: fr.foyer.plantes (10192) importance=DEFAULT userSet=false
