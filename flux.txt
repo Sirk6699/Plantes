@@ -1,0 +1,16 @@
+200 application/xml; charset=utf-8 items=100 https://news.google.com/rss/search?q=plantes+d%27int%C3%A9rieur+OR+botanique+OR+jardinage&hl=fr&gl=FR&ceid=FR:fr :: <title>Google Actualités|<title>Des racines qui souffrent, des feuilles virent au jaune... Les bons gestes à adopter pour ne pas tuer vos plantes d'intérieur cet hiver - TF1 Info|<title>Si vous rangez vos outils en novembre, vous ratez ces 28 fleurs sublimes à planter en plein hiver - Mon Jardi
+404 text/html; charset=UTF-8 items=0 https://www.futura-sciences.com/rss/planete/actualites.xml :: 
+200 text/xml; charset=utf-8 items=31 https://www.sciencesetavenir.fr/nature-environnement/rss.xml :: <title>|<title>|<title>|
+200 application/rss+xml; charset=utf-8 items=0 https://www.gerbeaud.com/rss.php :: 
+404 text/html; charset=UTF-8 items=0 https://www.gerbeaud.com/rss/actualites.xml :: 
+404 text/html; charset=UTF-8 items=0 https://www.rustica.fr/rss.xml :: 
+200 text/html; charset=utf-8 items=0 https://www.jardiner-malin.fr/feed :: <title>Loader|
+403 application/xml items=0 https://www.detentejardin.com/rss.xml :: 
+403 text/html; charset=UTF-8 items=0 https://www.hortus-focus.fr/feed/ :: 
+403 text/html; charset=UTF-8 items=0 https://www.mnhn.fr/fr/rss.xml :: 
+200 application/rss+xml; charset=utf-8 items=10 https://lejournal.cnrs.fr/rss :: <title>Antarctique : des forêts sous la glace|<title>Cancer : où en est la recherche ?|<title>Carnets de science #21 : Nouveaux regards sur l’Univers|
+200 application/rss+xml; charset=UTF-8 items=0 https://www.consoglobe.com/jardin/feed :: 
+404 text/html; charset=utf-8 items=0 https://www.binette-et-jardin.com/feed/ :: 
+200 application/xml; charset=UTF-8 items=20 https://www.lemonde.fr/biodiversite/rss_full.xml :: <title>|<title>|<title>|
+200 text/html items=0 https://www.franceinter.fr/rss/emissions/la-main-verte.xml :: 
+200 application/rss+xml; charset=UTF-8 items=1 https://www.jardinsdefrance.org/feed/ :: <title>Bonjour tout le monde&#160;!|

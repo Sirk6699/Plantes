@@ -1,0 +1,45 @@
+OK   Premier lancement : message de bienvenue
+OK   Rejoindre un foyer en collant tout le message reçu (accueil)
+OK   Créer un foyer : assistant pas à pas avec liens et vérification
+OK   Rejoindre un foyer en collant tout le message reçu (bouton Enregistrer)
+OK   Rejoindre un foyer en scannant le QR code
+OK   Réglages : identifiant du projet et clé API Web
+OK   Erreur claire si la connexion Anonyme est désactivée
+OK   Accueil : tâches du jour et plantes
+OK   Ajout en un geste : bouton photo et reconnaissance Pl@ntNet
+OK   Fiche plante : suivi
+OK   Fiche plante : bouton Arrosée
+OK   Modifier la date et la note du dernier arrosage
+OK   Fiche plante : portrait, histoire, points forts et faibles
+OK   Fiche plante : entretien
+OK   Fiche plante : astuces
+OK   Fiche plante : ajouter plusieurs photos
+OK   Reconnaissance avec toutes les photos de la plante
+OK   Diagnostic santé avec toutes les photos et Pl@ntNet
+OK   Retour Android ferme la fiche
+OK   Photo du mois avec bilan
+OK   Accueil après les soins
+OK   Toutes les photos des cartes sont chargées
+OK   Inviter un membre : QR code, code court et partage
+OK   Découverte du jour sur l'accueil
+OK   Section Découvertes : contenu varié
+OK   Actualités : écran à part, distinct des Découvertes
+OK   Réservoir d'arrosage : se remplit à l'arrosage, baisse avec le temps
+OK   Surnom d'une plante
+OK   Photo principale choisie, conservée après une nouvelle photo du mois
+OK   Planning envoyé aux rappels Android
+OK   Personnalisation : thèmes, couleurs, mode sombre, affichage
+OK   Accueil réorganisable : appui long sur un titre puis déplacement
+OK   Plantes : appui long sur une carte pour changer sa place
+OK   Arrosage : icône au lieu du texte « À arroser » sur les cartes
+OK   Barre du bas : icônes seules, texte gardé pour Ajouter
+OK   Couleur d'origine (ou du thème) derrière le nom de chaque plante
+OK   Saisons : hiver choisi, arrosage espacé selon l'espèce et conseils
+OK   Rempotage : date indiquée, plante signalée due
+OK   Météo locale : ville, prévisions et arrosage rapproché
+OK   Base Perenual : clé dans les réglages, fiche complétée
+OK   Créer un foyer pour des amis : QR code, données séparées
+OK   Entête de l'accueil sur une seule rangée avec un très grand texte
+
+Erreurs JavaScript :
+aucune
